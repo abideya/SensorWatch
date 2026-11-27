@@ -1,4 +1,5 @@
-"""DynamoDB and time helpers shared by the Lambda functions."""
+"""DynamoDB and time helpers shared by the Lambda functions.
+Access To Dynamo DB"""
 import os
 from datetime import datetime, timezone
 from decimal import Decimal

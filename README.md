@@ -677,7 +677,7 @@ The project is being developed incrementally according to the defined architectu
 The main development priorities are:
 
 - AWS backend implementation.
-- React administrator dashboard development.
+- React administrator dashboard development (Real Time).
 - Integration between frontend and backend APIs.
 - Anomaly detection and device failure monitoring.
 - Automated testing and performance validation.

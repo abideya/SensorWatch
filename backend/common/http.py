@@ -1,4 +1,4 @@
-"""API Gateway proxy responses with one unified error format: {"error": {"code", "message", "field"?}}."""
+"""API Gateway proxy responses with one unified error format: {"error": {"code", "message", "field"?}} - Responses HTTP"""
 import json
 import os
 from decimal import Decimal
