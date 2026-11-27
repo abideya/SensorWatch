@@ -212,7 +212,7 @@ The platform must implement the following functional requirements:
 | FR4 | Ignore duplicate measurements from the same device with the same timestamp. | System |
 | FR5 | Automatically detect at least one type of anomaly. | Analysis Engine |
 | FR6 | Generate structured alerts containing the sensor identifier, measured value and reason. | Analysis Engine |
-| FR7 | Detect offline devices when no measurement is received within a configured duration. | Scheduler |
+| FR7 | Detect offline devices when no measurement is received within a configured duration (10 minutes). | Scheduler |
 | FR8 | Aggregate statistics: average, minimum, maximum, number of anomalies and active devices. | Scheduler |
 | FR9 | Display measurement history for a selected device and period, such as the last 24 hours. | ADMIN |
 | FR10 | Display each sensor's state: ONLINE, OFFLINE or ALERT. | ADMIN |
@@ -315,7 +315,7 @@ The anomaly detection module applies the following rules:
 | R2 | Sudden Variation | Detects an absolute difference between two consecutive measurements greater than a configured delta. |
 | R3 | Statistical Deviation | Detects a Z-score greater than 3 over the last 20 measurements, after at least 10 measurements. |
 | R4 | Low Battery | Detects battery levels below 15%. |
-| R5 | Device Failure | Detects devices that have not sent measurements within the configured delay. |
+| R5 | Device Failure | Detects devices that have not sent measurements within the configured delay (10 minutes). |
 
 Detection thresholds will be configurable through AWS Systems Manager Parameter Store.
 
@@ -400,7 +400,7 @@ The architecture connects the IoT simulator, REST API, Lambda functions, DynamoD
 
 ### Architecture Diagram
 
-![SensorWatch AWS Architecture](docs/infra v2.drawio.png)
+![SensorWatch AWS Architecture](docs/architecture SenSorWatch.png)
 
 *Figure 1 – SensorWatch Serverless AWS Architecture*
 
@@ -549,7 +549,7 @@ This mechanism prevents silent loss of processing errors.
 
 ### Flow 3 – Offline Device Detection
 
-1. EventBridge triggers Lambda Offline Check every 2 minutes.
+1. EventBridge triggers Lambda Offline Check every 5 minutes.
 2. The function identifies devices that have stopped sending measurements.
 3. The corresponding devices are marked as OFFLINE.
 4. The updated status becomes available to the administrator dashboard.
