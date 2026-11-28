@@ -1,7 +1,4 @@
-"""EventBridge (daily) -> per-device and fleet statistics of a day, exported to S3 (FR8/FR11).
-
-Without {"day": "YYYY-MM-DD"} in the event, the previous UTC day is processed.
-"""
+"""EventBridge (daily) -> per-device and fleet statistics of a day, exported to S3 (FR8/FR11)."""
 import csv
 import io
 import json
