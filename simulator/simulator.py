@@ -113,7 +113,13 @@ def percentile(sorted_values, p):
 def run(args, api_url, api_key):
     rng = random.Random(args.seed)
     sensors = [Sensor(i, rng) for i in range(args.sensors)]
+    if args.only_sensor is not None:
+     sensors = [s for s in sensors if s.device_id == f"TH-B1-{args.only_sensor:03d}"]
 
+    if args.exclude_sensor is not None:
+      sensors = [s for s in sensors if s.device_id != f"TH-B1-{args.exclude_sensor:03d}"]
+    if not sensors:
+      sys.exit("No sensors selected. Check --sensors, --only-sensor and --exclude-sensor.")
     order = list(range(args.sensors))
     rng.shuffle(order)
     wanted = args.anomaly_count + args.battery_count + args.silence_count
