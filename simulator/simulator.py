@@ -223,6 +223,10 @@ def run(args, api_url, api_key):
 def main():
     p = argparse.ArgumentParser(description="SensorWatch IoT simulator")
     p.add_argument("--sensors", type=int, default=10, help="number of simulated sensors (10, 100, 500...)")
+    p.add_argument("--only-sensor", type=int, default=None,
+               help="send only to this sensor number (1-based)")
+    p.add_argument("--exclude-sensor", type=int, default=None,
+               help="exclude this sensor number (1-based)")
     p.add_argument("--duration", type=float, default=60, help="test duration in seconds")
     p.add_argument("--interval", type=float, default=5, help="seconds between two measurements of a sensor (>= 1)")
     p.add_argument("--workers", type=int, default=20, help="parallel HTTP workers")
