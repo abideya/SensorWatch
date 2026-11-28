@@ -1,4 +1,5 @@
-"""Minimal HS256 JWT and PBKDF2 password hashing using only the standard library."""
+
+"""JWT Management - Minimal HS256 JWT and PBKDF2 password hashing using only the standard library."""
 import base64
 import hashlib
 import hmac
