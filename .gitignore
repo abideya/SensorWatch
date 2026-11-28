@@ -3,21 +3,44 @@
 .env.*
 !.env.example
 
+# Node.js
 node_modules/
+frontend/node_modules/
+
+# Build directories
 dist/
 build/
-
+frontend/dist/
+backend/build/
+  
+#python
 __pycache__/
-*.pyc
+__pycache__/
+*.py[cod]
 .venv/
 venv/
+.pytest_cache/
 
+
+# AWS credentials and private keys
 .aws/
 *.pem
 *.key
 
- simulator/results/
+# Test and Simulation Results
+simulator/results/
+backend/results/
+
+
+# Archives and temporary files
 *.zip
 placeholder/
 
+# Sensitive configuration files
+k.json
+g.json
+v.json
+
+# OS files
 .DS_Store
+Thumbs.db
