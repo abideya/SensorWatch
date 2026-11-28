@@ -7,7 +7,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$ProjectRoot = $PSScriptRoot
+$ProjectRoot = Split-Path -Parent $PSScriptRoot
 
 Write-Host "`n======================================" -ForegroundColor Cyan
 Write-Host "       SENSORWATCH DEPLOYMENT" -ForegroundColor Cyan
@@ -37,7 +37,7 @@ if (-not $FrontendOnly) {
 if (-not $BackendOnly) {
     Write-Host "`n[2/2] Déploiement du frontend..." -ForegroundColor Yellow
 
-    & "$ProjectRoot\scripts\deploy-frontend.ps1" `
+    & "$ProjectRoot\scripts\deploy-frontend.ps1"
         -Stack "SensoWatch-ComputeAPI" `
         -Region $Region
 
