@@ -120,6 +120,7 @@ def run(args, api_url, api_key):
       sensors = [s for s in sensors if s.device_id != f"TH-B1-{args.exclude_sensor:03d}"]
     if not sensors:
       sys.exit("No sensors selected. Check --sensors, --only-sensor and --exclude-sensor.")
+    print("Selected sensors:", [s.device_id for s in sensors])
     order = list(range(args.sensors))
     rng.shuffle(order)
     wanted = args.anomaly_count + args.battery_count + args.silence_count
