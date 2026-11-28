@@ -9,41 +9,42 @@ param(
 $ErrorActionPreference = "Stop"
 $ProjectRoot = Split-Path -Parent $PSScriptRoot
 
+if ($BackendOnly -and $FrontendOnly) {
+    throw "Choisis BackendOnly ou FrontendOnly, pas les deux."
+}
+
 Write-Host "`n======================================" -ForegroundColor Cyan
 Write-Host "       SENSORWATCH DEPLOYMENT" -ForegroundColor Cyan
-Write-Host "======================================`n" -ForegroundColor Cyan
-
-# Vérification des outils
-foreach ($tool in @("aws", "npm")) {
-    if (-not (Get-Command $tool -ErrorAction SilentlyContinue)) {
-        throw "Outil manquant : $tool"
-    }
-}
+Write-Host "======================================" -ForegroundColor Cyan
 
 # Backend
 if (-not $FrontendOnly) {
-    Write-Host "`n[1/2] Déploiement du backend..." -ForegroundColor Yellow
+    Write-Host "`n[1/2] Backend deployment..." -ForegroundColor Yellow
 
-    & "$ProjectRoot\backend\build-and-deploy.ps1" `
-        -Bucket $Bucket `
-        -Region $Region
+    if (-not (Get-Command aws -ErrorAction SilentlyContinue)) {
+        throw "AWS CLI introuvable."
+    }
 
-    if ($LASTEXITCODE -ne 0) {
-        throw "Échec du déploiement backend."
+    & "$ProjectRoot\backend\build-and-deploy.ps1" -Bucket $Bucket -Region $Region
+
+    if (-not $?) {
+        throw "Echec du deploiement backend."
     }
 }
 
 # Frontend
 if (-not $BackendOnly) {
-    Write-Host "`n[2/2] Déploiement du frontend..." -ForegroundColor Yellow
+    Write-Host "`n[2/2] Frontend deployment..." -ForegroundColor Yellow
 
-    & "$ProjectRoot\scripts\deploy-frontend.ps1"
-        -Stack "SensoWatch-ComputeAPI" `
-        -Region $Region
+    if (-not (Get-Command npm -ErrorAction SilentlyContinue)) {
+        throw "npm introuvable."
+    }
 
-    if ($LASTEXITCODE -ne 0) {
-        throw "Échec du déploiement frontend."
+    & "$ProjectRoot\scripts\deploy-frontend.ps1" -Stack "SensoWatch-ComputeAPI" -Region $Region
+
+    if (-not $?) {
+        throw "Echec du deploiement frontend."
     }
 }
 
-Write-Host "`nSensorWatch deployment terminé !" -ForegroundColor Green
+Write-Host "`nSensorWatch deployment termine !" -ForegroundColor Green
