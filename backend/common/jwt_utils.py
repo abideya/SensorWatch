@@ -23,8 +23,8 @@ def _b64d(text):
 def _signature(signing_input, secret):
     return hmac.new(secret.encode(), signing_input.encode(), hashlib.sha256).digest()
 
-
-def sign(claims, secret, ttl_seconds=8 * 3600, now=None):
+"Expiration of the Token after 24hours "
+def sign(claims, secret, ttl_seconds= 1 * 24 * 3600, now=None):
     issued = int(now if now is not None else time.time())
     payload = {**claims, "iat": issued, "exp": issued + ttl_seconds}
     header = {"alg": "HS256", "typ": "JWT"}
