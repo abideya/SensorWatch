@@ -21,7 +21,7 @@ from botocore.exceptions import ClientError
 
 from common import db, http, jwt_utils, logs, stats, validation
 
-TOKEN_TTL_SECONDS = 8 * 3600
+TOKEN_TTL_SECONDS = 24 * 3600 #24 hours
 DEVICE_STATUSES = ("ACTIVE", "INACTIVE")
 ALERT_STATUSES = ("OPEN", "ACKNOWLEDGED")
 METRICS = ("temperature", "humidity", "battery")
