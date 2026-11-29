@@ -5,7 +5,15 @@ from datetime import datetime, timezone
 from decimal import Decimal
 
 import boto3
+from botocore.config import Config
 
+# Short timeouts: an unreachable service fails in a few seconds with a readable
+# error instead of hanging until the Lambda timeout (no NAT in the VPC).
+_CFG = Config(
+    connect_timeout=2,
+    read_timeout=5,
+    retries={"max_attempts": 3, "mode": "standard"},
+)
 _resource = None
 _clients = {}
 
@@ -15,7 +23,7 @@ INTERNAL_KEYS = {"pk", "sk", "gsi1pk", "gsi1sk", "gsi2pk", "gsi2sk", "counts_for
 def resource():
     global _resource
     if _resource is None:
-        _resource = boto3.resource("dynamodb")
+        _resource = boto3.resource("dynamodb", config=_CFG)
     return _resource
 
 
@@ -25,7 +33,7 @@ def table(env_name):
 
 def client(service):
     if service not in _clients:
-        _clients[service] = boto3.client(service)
+        _clients[service] = boto3.client(service, config=_CFG)
     return _clients[service]
 
 
