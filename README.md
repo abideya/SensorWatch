@@ -400,7 +400,7 @@ The architecture connects the IoT simulator, REST API, Lambda functions, DynamoD
 
 ### Architecture Diagram
 
-![SensorWatch AWS Architecture](docs/architectureSenSorWatch.png)
+![SensorWatch AWS Architecture](docs/architecture SenSorWatch.png)
 
 ******Figure 1 – SensorWatch Serverless AWS Architecture******
 
