@@ -325,7 +325,7 @@ Detection thresholds will be configurable through AWS Systems Manager Parameter 
 
 The project follows an iterative and incremental development methodology inspired by Scrum.
 
-The planned development cycle consists of 14 weeks, divided into deliverables, with a short demonstration every week.
+The planned development cycle consists of 14 weeks.
 
 ### Requirements Analysis
 
