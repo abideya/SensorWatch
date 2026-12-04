@@ -406,7 +406,7 @@ The architecture connects the IoT simulator, REST API, Lambda functions, DynamoD
 
 ### Main Components
 
-**1. Data Generation**
+**1. Data Generation**s
 
 - Python IoT Simulator.
 - Boto3.
@@ -443,7 +443,7 @@ The architecture connects the IoT simulator, REST API, Lambda functions, DynamoD
 
 **6. Storage and Export**
 
-- Amazon S3 Static Website.
+- Amazon S3 Static Website(Dashboard).
 - Amazon S3 Reports and Exports.
 
 **7. Monitoring and Configuration**
