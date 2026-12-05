@@ -179,7 +179,7 @@ The administrator interacts with the monitoring dashboard and can:
   - Maximum values.
   - Number of anomalies.
   - Number of active devices.
-- Access the centralized supervision dashboard.
+- Access to the centralized supervision dashboard.
 
 ## 4.3 Secondary System Actors
 
