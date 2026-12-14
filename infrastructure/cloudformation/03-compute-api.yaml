@@ -2,7 +2,7 @@ AWSTemplateFormatVersion: "2010-09-09"
 Description: >
   SensorWatch - File 3/4 - Compute and API layer.
   6 Lambda functions (3 in subnet A = API tier, 3 in subnet B = event tier),
-  API Gateway REST (API key + usage plan + Lambda authorizer), DynamoDB Streams trigger,
+  API Gateway REST (API key + usage plan + Lambda authorizer), ingest -> analyze async invoke,
   EventBridge schedules (offline-check every 5 min, aggregate-export daily),
   S3 static website for the dashboard. Uses LabRole only (no IAM resource created).
   Requires stacks 1 and 2 deployed first; their outputs are passed as parameters (no ImportValue).
@@ -21,9 +21,6 @@ Parameters:
   LambdaSecurityGroupId:
     Type: AWS::EC2::SecurityGroup::Id
     Description: Output LambdaSecurityGroupId of stack 1 (network)
-  MeasurementsStreamArn:
-    Type: String
-    Description: Output MeasurementsStreamArn of stack 2 (data-messaging)
   ExportsBucketName:
     Type: String
     Description: Output ExportsBucketName of stack 2 (data-messaging)
@@ -139,6 +136,7 @@ Resources:
           DEVICES_TABLE: !Sub "${ProjectName}Devices"
           MEASUREMENT_TTL_DAYS: !Ref MeasurementTtlDays
           TTL_ATTRIBUTE: expires_at
+          ANALYZE_FUNCTION_NAME: !Sub "${ProjectName}-analyze"   # invoked asynchronously through the Lambda VPC endpoint
       VpcConfig:
         SubnetIds: [!Ref PrivateSubnetAId]
         SecurityGroupIds: [!Ref LambdaSecurityGroupId]
@@ -242,20 +240,15 @@ Resources:
         SubnetIds: [!Ref PrivateSubnetBId]
         SecurityGroupIds: [!Ref LambdaSecurityGroupId]
 
-  # ================================================================ DynamoDB Streams -> analyze
-  AnalyzeStreamMapping:
-    Type: AWS::Lambda::EventSourceMapping
+  # ================================================================ ingest -> analyze (asynchronous invoke)
+  # Failed analyses (after the retries) land in the SQS error queue (alarm in file 4)
+  AnalyzeInvokeConfig:
+    Type: AWS::Lambda::EventInvokeConfig
     Properties:
       FunctionName: !Ref AnalyzeFunction
-      EventSourceArn: !Ref MeasurementsStreamArn
-      StartingPosition: LATEST
-      BatchSize: 10
-      MaximumBatchingWindowInSeconds: 0
+      Qualifier: $LATEST
       MaximumRetryAttempts: 2
-      BisectBatchOnFunctionError: true
-      FilterCriteria:
-        Filters:
-          - Pattern: '{"eventName": ["INSERT"]}'
+      MaximumEventAgeInSeconds: 300
       DestinationConfig:
         OnFailure:
           Destination: !Sub "arn:aws:sqs:${AWS::Region}:${AWS::AccountId}:${ProjectName}-error-queue"

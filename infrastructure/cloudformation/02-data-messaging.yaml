@@ -106,7 +106,8 @@ Resources:
         - Key: Project
           Value: !Ref ProjectName
 
-  # Raw measurements: TTL purge + Streams (triggers Lambda analyze)
+  # Raw measurements: TTL purge. analyze is invoked by ingest (async Lambda invoke):
+  # DynamoDB Streams cannot be read in the Learner Lab (dynamodb:DescribeStream is denied).
   # (device_id, timestamp) is unique: a conditional put makes ingestion idempotent (FR4)
   MeasurementsTable:
     Type: AWS::DynamoDB::Table
@@ -126,8 +127,6 @@ Resources:
       TimeToLiveSpecification:
         AttributeName: !Ref MeasurementsTtlAttribute
         Enabled: true
-      StreamSpecification:
-        StreamViewType: NEW_IMAGE
       Tags:
         - Key: Project
           Value: !Ref ProjectName
@@ -311,10 +310,6 @@ Outputs:
     Value: !GetAtt MeasurementsTable.Arn
     Export:
       Name: !Sub "${ProjectName}-MeasurementsTableArn"
-  MeasurementsStreamArn:
-    Value: !GetAtt MeasurementsTable.StreamArn
-    Export:
-      Name: !Sub "${ProjectName}-MeasurementsStreamArn"
   DevicesTableName:
     Value: !Ref DevicesTable
     Export:

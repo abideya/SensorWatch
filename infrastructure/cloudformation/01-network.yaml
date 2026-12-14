@@ -2,7 +2,9 @@ AWSTemplateFormatVersion: 2010-09-09
 Description: >
   SensorWatch - File 1/4 - Network layer.
   VPC, 2 private subnets ( 2 AZ), route table, security group,
-  2 gateway endpoints (S3, DynamoDB) and 4 interface endpoints (SNS, SQS, Logs, SSM).
+  2 gateway endpoints (S3, DynamoDB) and 4 interface endpoints (SNS, SQS, Lambda, SSM).
+  No Logs endpoint: Lambda ships its logs and EMF metrics itself, outside the VPC.
+  The Lambda endpoint lets ingest (subnet A) invoke analyze (subnet B) asynchronously.
  
 Parameters:
   ProjectName:
@@ -96,7 +98,7 @@ Resources:
   EndpointSecurityGroup:
     Type: AWS::EC2::SecurityGroup
     Properties:
-      GroupDescription: Attached to the interface endpoints (SNS, SQS, Logs, SSM)
+      GroupDescription: Attached to the interface endpoints (SNS, SQS, Lambda, SSM)
       VpcId: !Ref Vpc
       SecurityGroupIngress:
         - IpProtocol: tcp
@@ -147,11 +149,12 @@ Resources:
       SubnetIds: [!Ref PrivateSubnetA, !Ref PrivateSubnetB]
       SecurityGroupIds: [!Ref EndpointSecurityGroup]
  
-  LogsInterfaceEndpoint:
+  # ingest (subnet A) -> lambda:Invoke (Event) -> analyze (subnet B), without NAT or Internet
+  LambdaInterfaceEndpoint:
     Type: AWS::EC2::VPCEndpoint
     Properties:
       VpcId: !Ref Vpc
-      ServiceName: !Sub "com.amazonaws.${AWS::Region}.logs"
+      ServiceName: !Sub "com.amazonaws.${AWS::Region}.lambda"
       VpcEndpointType: Interface
       PrivateDnsEnabled: true
       SubnetIds: [!Ref PrivateSubnetA, !Ref PrivateSubnetB]
@@ -192,4 +195,3 @@ Outputs:
     Value: !Ref EndpointSecurityGroup
     Export:
       Name: !Sub "${ProjectName}-EndpointSecurityGroupId"
- 
