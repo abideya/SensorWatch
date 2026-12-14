@@ -1,7 +1,7 @@
 AWSTemplateFormatVersion: 2010-09-09
 Description: >
   SensorWatch - File 4/4 - Monitoring.
-  CloudWatch alarms (error queue, Lambda errors, API 5XX / latency, stream lag),
+  CloudWatch alarms (error queue, Lambda errors, API 5XX / latency, analysis delay),
   optional e-mail subscription on the admin-alerts SNS topic and a CloudWatch dashboard.
   The dashboard website bucket (frontend) is already created in file 3.
   No import from other stacks: resource names are derived from ProjectName.
@@ -23,10 +23,10 @@ Parameters:
     Type: Number
     Default: 3000
     Description: Alarm when the API p95 latency exceeds this value (ms)
-  StreamLagMs:
+  AnalyzeDelayMs:
     Type: Number
     Default: 20000
-    Description: Alarm when the oldest unprocessed measurement is older than this (ms) - objective O2 is 20 s
+    Description: Alarm when an async analyze event waits longer than this before running (ms) - objective O2 is 20 s
 
 Conditions:
   HasAdminEmail: !Not [!Equals [!Ref AdminEmail, ""]]
@@ -195,21 +195,21 @@ Resources:
       AlarmActions:
         - !Sub "arn:aws:sns:${AWS::Region}:${AWS::AccountId}:${ProjectName}-admin-alerts"
 
-  # Delay between a measurement being stored and analyze reading it (anomaly detection delay, objective O2)
-  StreamLagAlarm:
+  # Delay between ingest queuing the async invoke and analyze starting (anomaly detection delay, objective O2)
+  AnalyzeDelayAlarm:
     Type: AWS::CloudWatch::Alarm
     Properties:
-      AlarmName: !Sub "${ProjectName}-analyze-stream-lag"
+      AlarmName: !Sub "${ProjectName}-analyze-async-delay"
       AlarmDescription: Measurements wait too long before being analyzed
       Namespace: AWS/Lambda
-      MetricName: IteratorAge
+      MetricName: AsyncEventAge
       Dimensions:
         - Name: FunctionName
           Value: !Sub "${ProjectName}-analyze"
       Statistic: Maximum
       Period: 60
       EvaluationPeriods: 2
-      Threshold: !Ref StreamLagMs
+      Threshold: !Ref AnalyzeDelayMs
       ComparisonOperator: GreaterThanThreshold
       TreatMissingData: notBreaching
       AlarmActions:
@@ -279,10 +279,10 @@ Resources:
             {
               "type": "metric", "x": 0, "y": 12, "width": 12, "height": 6,
               "properties": {
-                "title": "Analysis delay - stream iterator age (ms)",
+                "title": "Analysis delay - async event age (ms)",
                 "region": "${AWS::Region}", "stat": "Maximum", "period": 60, "view": "timeSeries",
                 "metrics": [
-                  ["AWS/Lambda", "IteratorAge", "FunctionName", "${ProjectName}-analyze"]
+                  ["AWS/Lambda", "AsyncEventAge", "FunctionName", "${ProjectName}-analyze"]
                 ]
               }
             },
@@ -328,7 +328,7 @@ Resources:
                   "arn:aws:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:${ProjectName}-lambda-errors-total",
                   "arn:aws:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:${ProjectName}-api-5xx",
                   "arn:aws:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:${ProjectName}-api-latency-p95",
-                  "arn:aws:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:${ProjectName}-analyze-stream-lag"
+                  "arn:aws:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:${ProjectName}-analyze-async-delay"
                 ]
               }
             }
@@ -342,4 +342,4 @@ Outputs:
     Description: Open this link in the AWS console
     Value: !Sub "https://${AWS::Region}.console.aws.amazon.com/cloudwatch/home?region=${AWS::Region}#dashboards:name=${ProjectName}-monitoring"
   AlarmNames:
-    Value: !Sub "${ProjectName}-error-queue-not-empty, ${ProjectName}-analyze-errors, ${ProjectName}-lambda-errors-total, ${ProjectName}-api-5xx, ${ProjectName}-api-latency-p95, ${ProjectName}-analyze-stream-lag"
+    Value: !Sub "${ProjectName}-error-queue-not-empty, ${ProjectName}-analyze-errors, ${ProjectName}-lambda-errors-total, ${ProjectName}-api-5xx, ${ProjectName}-api-latency-p95, ${ProjectName}-analyze-async-delay"
