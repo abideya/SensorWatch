@@ -426,6 +426,20 @@ Resources:
                       method.response.header.Access-Control-Allow-Origin: !Sub "'${AllowedOrigin}'"
                       method.response.header.Access-Control-Allow-Methods: "'GET,POST,PATCH,DELETE,OPTIONS'"
                       method.response.header.Access-Control-Allow-Headers: "'Content-Type,Authorization,x-api-key'"
+        # CORS headers on errors produced by API Gateway itself (401, 403, 429, 5xx ...)
+        x-amazon-apigateway-gateway-responses:
+          DEFAULT_4XX:
+            responseParameters:
+              gatewayresponse.header.Access-Control-Allow-Origin: !Sub "'${AllowedOrigin}'"
+              gatewayresponse.header.Access-Control-Allow-Headers: "'Content-Type,Authorization,x-api-key'"
+            responseTemplates:
+              application/json: '{"error":{"code":"$context.error.responseType","message":"$context.error.messageString"}}'
+          DEFAULT_5XX:
+            responseParameters:
+              gatewayresponse.header.Access-Control-Allow-Origin: !Sub "'${AllowedOrigin}'"
+              gatewayresponse.header.Access-Control-Allow-Headers: "'Content-Type,Authorization,x-api-key'"
+            responseTemplates:
+              application/json: '{"error":{"code":"$context.error.responseType","message":"$context.error.messageString"}}'
         components:
           securitySchemes:
             api_key:
@@ -443,32 +457,8 @@ Resources:
                 authorizerUri: !Sub "arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${AuthorizerFunction.Arn}/invocations"
                 authorizerResultTtlInSeconds: 300
 
-  # CORS headers on errors produced by API Gateway itself (401, 403, 429 ...)
-  Default4xxResponse:
-    Type: AWS::ApiGateway::GatewayResponse
-    Properties:
-      RestApiId: !Ref RestApi
-      ResponseType: DEFAULT_4XX
-      ResponseParameters:
-        gatewayresponse.header.Access-Control-Allow-Origin: !Sub "'${AllowedOrigin}'"
-        gatewayresponse.header.Access-Control-Allow-Headers: "'Content-Type,Authorization,x-api-key'"
-      ResponseTemplates:
-        application/json: '{"error":{"code":"$context.error.responseType","message":"$context.error.messageString"}}'
-
-  Default5xxResponse:
-    Type: AWS::ApiGateway::GatewayResponse
-    Properties:
-      RestApiId: !Ref RestApi
-      ResponseType: DEFAULT_5XX
-      ResponseParameters:
-        gatewayresponse.header.Access-Control-Allow-Origin: !Sub "'${AllowedOrigin}'"
-        gatewayresponse.header.Access-Control-Allow-Headers: "'Content-Type,Authorization,x-api-key'"
-      ResponseTemplates:
-        application/json: '{"error":{"code":"$context.error.responseType","message":"$context.error.messageString"}}'
-
   ApiDeployment:
     Type: AWS::ApiGateway::Deployment
-    DependsOn: [Default4xxResponse, Default5xxResponse]
     Properties:
       RestApiId: !Ref RestApi
       Description: !Sub "SensorWatch deployment ${DeploymentTag}"
