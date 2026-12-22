@@ -30,7 +30,7 @@ from datetime import datetime, timezone
 
 import requests
 
-DEFAULT_STACK = "SensoWatch-ComputeAPI"
+DEFAULT_STACK = "SensoWatch-Compute"
 _local = threading.local()
 
 
