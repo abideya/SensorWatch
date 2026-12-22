@@ -3,7 +3,7 @@ Description: >
   SensorWatch - File 3/4 - Compute and API layer.
   6 Lambda functions (3 in subnet A = API tier, 3 in subnet B = event tier),
   API Gateway REST (API key + usage plan + Lambda authorizer), ingest -> analyze async invoke,
-  EventBridge schedules (offline-check every 5 min, aggregate-export daily),
+  EventBridge Scheduler (offline-check every 5 min, aggregate-export daily),
   S3 static website for the dashboard. Uses LabRole only (no IAM resource created).
   Requires stacks 1 and 2 deployed first; their outputs are passed as parameters (no ImportValue).
 
@@ -62,6 +62,15 @@ Parameters:
   LogRetentionDays:
     Type: Number
     Default: 7
+  UseEventBridgeScheduler:
+    Type: String
+    Default: "true"
+    AllowedValues: ["true", "false"]
+    Description: Set to false only if LabRole cannot be assumed by scheduler.amazonaws.com (falls back to EventBridge rules)
+
+Conditions:
+  UseScheduler: !Equals [!Ref UseEventBridgeScheduler, "true"]
+  UseRules: !Equals [!Ref UseEventBridgeScheduler, "false"]
 
 Resources:
   # ================================================================ Log groups (7-day retention, cost control)
@@ -113,6 +122,7 @@ Resources:
       Environment:
         Variables:
           JWT_SECRET: !Ref JwtSecret
+          USERS_TABLE: !Sub "${ProjectName}Users"
       VpcConfig:
         SubnetIds: [!Ref PrivateSubnetAId]
         SecurityGroupIds: [!Ref LambdaSecurityGroupId]
@@ -163,6 +173,7 @@ Resources:
           TECHNICIAN_TOPIC_ARN: !Sub "arn:aws:sns:${AWS::Region}:${AWS::AccountId}:${ProjectName}-technician-dispatch"
           JWT_SECRET: !Ref JwtSecret
           ALLOWED_ORIGIN: !Ref AllowedOrigin
+          DASHBOARD_URL: !GetAtt DashboardBucket.WebsiteURL   # link put in the technician e-mail
       VpcConfig:
         SubnetIds: [!Ref PrivateSubnetAId]
         SecurityGroupIds: [!Ref LambdaSecurityGroupId]
@@ -274,8 +285,52 @@ Resources:
         OnFailure:
           Destination: !Sub "arn:aws:sqs:${AWS::Region}:${AWS::AccountId}:${ProjectName}-error-queue"
 
-  # ================================================================ EventBridge schedules
+  # ================================================================ EventBridge Scheduler
+  OfflineCheckSchedule:
+    Type: AWS::Scheduler::Schedule
+    Condition: UseScheduler
+    Properties:
+      Name: !Sub "${ProjectName}-offline-check"
+      Description: Detect silent devices (R5)
+      ScheduleExpression: !Ref OfflineCheckRate
+      ScheduleExpressionTimezone: UTC
+      FlexibleTimeWindow:
+        Mode: "OFF"
+      State: ENABLED
+      Target:
+        Arn: !GetAtt OfflineCheckFunction.Arn
+        RoleArn: !Sub "arn:aws:iam::${AWS::AccountId}:role/LabRole"
+        Input: '{"source": "sensorwatch.scheduler", "job": "offline-check"}'
+        RetryPolicy:
+          MaximumRetryAttempts: 2
+          MaximumEventAgeInSeconds: 300
+        DeadLetterConfig:
+          Arn: !Sub "arn:aws:sqs:${AWS::Region}:${AWS::AccountId}:${ProjectName}-error-queue"
+
+  DailyExportSchedule:
+    Type: AWS::Scheduler::Schedule
+    Condition: UseScheduler
+    Properties:
+      Name: !Sub "${ProjectName}-daily-export"
+      Description: Daily statistics aggregation and S3 report export
+      ScheduleExpression: !Ref DailyExportCron
+      ScheduleExpressionTimezone: UTC
+      FlexibleTimeWindow:
+        Mode: "OFF"
+      State: ENABLED
+      Target:
+        Arn: !GetAtt AggregateExportFunction.Arn
+        RoleArn: !Sub "arn:aws:iam::${AWS::AccountId}:role/LabRole"
+        Input: '{"source": "sensorwatch.scheduler", "job": "aggregate-export"}'
+        RetryPolicy:
+          MaximumRetryAttempts: 2
+          MaximumEventAgeInSeconds: 300
+        DeadLetterConfig:
+          Arn: !Sub "arn:aws:sqs:${AWS::Region}:${AWS::AccountId}:${ProjectName}-error-queue"
+
+  # ---------------------------------------------------------------- Fallback (UseEventBridgeScheduler=false)
   OfflineCheckRule:
+    Condition: UseRules
     Type: AWS::Events::Rule
     Properties:
       Name: !Sub "${ProjectName}-offline-check-schedule"
@@ -287,6 +342,7 @@ Resources:
           Arn: !GetAtt OfflineCheckFunction.Arn
 
   OfflineCheckPermission:
+    Condition: UseRules
     Type: AWS::Lambda::Permission
     Properties:
       FunctionName: !Ref OfflineCheckFunction
@@ -295,6 +351,7 @@ Resources:
       SourceArn: !GetAtt OfflineCheckRule.Arn
 
   DailyExportRule:
+    Condition: UseRules
     Type: AWS::Events::Rule
     Properties:
       Name: !Sub "${ProjectName}-daily-export-schedule"
@@ -306,6 +363,7 @@ Resources:
           Arn: !GetAtt AggregateExportFunction.Arn
 
   DailyExportPermission:
+    Condition: UseRules
     Type: AWS::Lambda::Permission
     Properties:
       FunctionName: !Ref AggregateExportFunction
@@ -318,7 +376,7 @@ Resources:
   #   POST /measurements   -> API key (simulator)            -> ingest
   #   POST /auth/login     -> public                          -> devices-query (issues the JWT)
   #   ANY  /{proxy+}       -> Lambda authorizer (JWT, ADMIN)  -> devices-query
-  #        (devices, devices/{id}, devices/{id}/measurements, alerts, alerts/{id}/ack, stats, technicians ...)
+  #        (GET devices, alerts, stats, technicians ... and PUT assign, which publishes to technician-dispatch)
   RestApi:
     Type: AWS::ApiGateway::RestApi
     Properties:
@@ -376,7 +434,7 @@ Resources:
                     statusCode: "200"
                     responseParameters:
                       method.response.header.Access-Control-Allow-Origin: !Sub "'${AllowedOrigin}'"
-                      method.response.header.Access-Control-Allow-Methods: "'GET,POST,PATCH,DELETE,OPTIONS'"
+                      method.response.header.Access-Control-Allow-Methods: "'GET,POST,PUT,PATCH,DELETE,OPTIONS'"
                       method.response.header.Access-Control-Allow-Headers: "'Content-Type,Authorization,x-api-key'"
           /{proxy+}:
             x-amazon-apigateway-any-method:
@@ -424,7 +482,7 @@ Resources:
                     statusCode: "200"
                     responseParameters:
                       method.response.header.Access-Control-Allow-Origin: !Sub "'${AllowedOrigin}'"
-                      method.response.header.Access-Control-Allow-Methods: "'GET,POST,PATCH,DELETE,OPTIONS'"
+                      method.response.header.Access-Control-Allow-Methods: "'GET,POST,PUT,PATCH,DELETE,OPTIONS'"
                       method.response.header.Access-Control-Allow-Headers: "'Content-Type,Authorization,x-api-key'"
         # CORS headers on errors produced by API Gateway itself (401, 403, 429, 5xx ...)
         x-amazon-apigateway-gateway-responses:
