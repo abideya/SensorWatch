@@ -410,6 +410,73 @@ The architecture connects the IoT simulator, REST API, Lambda functions, DynamoD
 
 ******Figure 2 – SensorWatch Use Case Diagram******
 
+
+SensorWatch is a serverless IoT platform that collects sensor measurements, detects anomalies and offline devices, and notifies the responsible users.
+
+### Actors
+
+| Actor | Description |
+|---|---|
+| **IoT Simulator** | Python (boto3) program that simulates devices and sends measurements to the platform using an API key. |
+| **Analysis Engine** | Lambda function that analyzes each measurement to detect anomalies. |
+| **Scheduler** | Amazon EventBridge Scheduler, which triggers the periodic tasks. |
+| **CloudWatch** | Amazon CloudWatch, which monitors the Lambda functions and raises alarms. |
+| **Technician** | Dashboard user with limited access who supervises devices and alerts. |
+| **Administrator** | Dashboard user with full access. Inherits all the Technician's use cases and manages the platform. |
+
+### Use Cases
+
+#### Data ingestion and simulation
+
+| Use case | Description |
+|---|---|
+| Run load test | Sends a large volume of measurements to test the platform under load. |
+| Send measurements | Sends sensor measurements to the platform. |
+| Inject anomaly or failure | In test mode, sends abnormal or faulty data to check detection. |
+| Authenticate with API key | Verifies that the sender has a valid API key. |
+| Validate measurement | Checks the format and values of a measurement. |
+| Reject invalid measurement | Rejects a measurement that fails validation. |
+| Store measurement | Saves a valid measurement in DynamoDB. |
+| Ignore duplicate measurement | Skips a measurement that has already been stored. |
+
+#### Detection and alerting
+
+| Use case | Description |
+|---|---|
+| Analyze measurement | Applies the detection rules: threshold, sudden variation, Z-score and low battery. |
+| Queue failed analysis | Sends a failed analysis to the SQS error queue. |
+| Update device state | Updates the current state of a device. |
+| Detect offline devices | Checks every 5 minutes for devices that have stopped sending data. |
+| Create alert | Records an alert when an anomaly or offline device is detected. |
+| Report Lambda failure | Raises an alarm on Lambda errors or messages in the error queue. |
+| Notify admin by email | Emails the Administrator about alerts and Lambda failures. |
+
+#### Scheduled processing and reporting
+
+| Use case | Description |
+|---|---|
+| Aggregate statistics | Computes statistics from the collected measurements. |
+| Export daily report | Exports the daily report to Amazon S3. |
+
+#### Dashboard
+
+| Use case | Description |
+|---|---|
+| Authenticate | Logs the user in with a JWT and role-based access. |
+| View fleet status | Displays the status of all devices. |
+| View alerts | Displays alerts. A Technician sees only the assigned ones; the Administrator sees all. |
+| Manage devices | Adds, updates or removes devices. |
+| View measurement history | Displays past measurements. |
+| View statistics | Displays aggregated statistics. |
+| Acknowledge alert | Marks an alert as acknowledged. |
+| Assign technician | Assigns a technician to an alert. |
+| Notify technician by email | Emails the assigned technician with a link to the dashboard. |
+
+### Relationships
+
+- **«include»**: the included use case is always executed as part of the base one.
+- **«extend»**: the extension runs only under a condition (test mode, invalid, duplicate, failure, anomaly).
+- **Generalization**: the Administrator is a specialized Technician.
 ### Main Components
 
 **1. Data Generation**s
