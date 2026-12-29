@@ -3,16 +3,19 @@ import { mock } from './mock.js';
 /*
   API client for the SensorWatch REST API (backend/devices_query/app.py).
 
-  Routes used:
-    POST  /auth/login                 { user_id, password } -> { token, role, expires_in }
+  Routes used (* = added, needs a backend change):
+    POST  /auth/login                 { user_id, password } -> { token, role, name?, expires_in }
+    POST  /auth/signup *              { user_id, password, role, name, email, invite_code? } -> same as login
     GET   /devices                    -> { count, items[] }
     POST  /devices                    { device_id, location, type, status }
     PATCH /devices/{id}               { location?, type?, status? }  status = ACTIVE | INACTIVE
     GET   /devices/{id}/measurements  ?hours=24 -> { items[] }
     GET   /devices/{id}/stats         ?hours=24
-    GET   /alerts                     ?status=OPEN|ACKNOWLEDGED
+    GET   /alerts                     ?status=OPEN|ACKNOWLEDGED|IN_PROGRESS|RESOLVED|UNRESOLVED (status optional * = all)
+                                      ADMIN sees every alert, TECHNICIAN only the alerts assigned to them *
     POST  /alerts/{id}/ack
     POST  /alerts/{id}/assign         { technician_id }
+    POST  /alerts/{id}/outcome *      { outcome: IN_PROGRESS | RESOLVED | UNRESOLVED, note? }  (TECHNICIAN, own alerts)
     GET   /technicians
     GET   /stats
 
@@ -115,7 +118,14 @@ const real = {
   async login(userId, password) {
     const res = await http('/auth/login', { method: 'POST', auth: false, body: { user_id: userId, password } });
     const claims = decodeJwt(res.token) || {};
-    return { token: res.token, user: { user_id: claims.sub || userId, role: res.role || claims.role } };
+    const id = claims.sub || userId;
+    return { token: res.token, user: { user_id: id, role: res.role || claims.role, name: res.name || id } };
+  },
+  async signup(form) {
+    const res = await http('/auth/signup', { method: 'POST', auth: false, body: form });
+    const claims = decodeJwt(res.token) || {};
+    const id = claims.sub || form.user_id;
+    return { token: res.token, user: { user_id: id, role: res.role || claims.role, name: res.name || form.name || id } };
   },
   getStats: () => http('/stats'),
   listDevices: () => http('/devices').then((r) => r.items),
@@ -128,6 +138,8 @@ const real = {
   ackAlert: (id) => http(`/alerts/${encodeURIComponent(id)}/ack`, { method: 'POST' }),
   assignAlert: (id, technicianId) =>
     http(`/alerts/${encodeURIComponent(id)}/assign`, { method: 'POST', body: { technician_id: technicianId } }),
+  setOutcome: (id, outcome, note) =>
+    http(`/alerts/${encodeURIComponent(id)}/outcome`, { method: 'POST', body: { outcome, note } }),
   listTechnicians: () => http('/technicians').then((r) => r.items),
 };
 

@@ -1,4 +1,4 @@
-# SensorWatch dashboard 
+# SensorWatch dashboard (React)
 
 Administrator dashboard for the SensorWatch API (`backend/devices_query/app.py`).
 
