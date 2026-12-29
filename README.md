@@ -404,6 +404,12 @@ The architecture connects the IoT simulator, REST API, Lambda functions, DynamoD
 
 ******Figure 1 – SensorWatch Serverless AWS Architecture******
 
+### Use Case Diagram 
+
+![architectureSenSorWatch](docs/diag-uml-sensorwatch.png)
+
+******Figure 2 – SensorWatch Use Case Diagram******
+
 ### Main Components
 
 **1. Data Generation**s
