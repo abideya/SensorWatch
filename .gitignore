@@ -44,3 +44,4 @@ v.json
 # OS files
 .DS_Store
 Thumbs.db
+authorizer-env.json
