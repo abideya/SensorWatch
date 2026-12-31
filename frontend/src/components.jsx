@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api } from './api.js';
+import { Avatar, PhotoPicker, getPhoto, savePhoto } from './avatar.jsx';
 
 /* ---------- helpers ---------- */
 export const fmt = (iso) =>
@@ -19,6 +20,12 @@ export function ago(iso) {
 
 // OFFLINE / ALERT / ONLINE come from the API; an INACTIVE device is shown as deactivated.
 const displayState = (d) => (d.status === 'INACTIVE' ? 'disabled' : d.state.toLowerCase());
+export function Due({ a }) {
+  if (!a.due_at || a.status === 'RESOLVED') return null;
+  const m = Math.round((new Date(a.due_at) - Date.now()) / 60000);
+  const t = (x) => (x >= 120 ? `${Math.round(x / 60)} h` : `${x} min`);
+  return <span className={`due ${m < 0 ? 'late' : ''}`}>{m < 0 ? `Overdue by ${t(-m)}` : `${t(m)} left to fix`}</span>;
+}
 const STATE_LABEL = { online: 'Online', alert: 'Alert', offline: 'Offline', disabled: 'Deactivated' };
 const TYPE_LABEL = {
   THRESHOLD: 'Value out of range', LOW_BATTERY: 'Low battery', DEVICE_OFFLINE: 'Sensor not responding',
@@ -29,27 +36,49 @@ const isActive = (a) => ['OPEN', 'IN_PROGRESS', 'UNRESOLVED'].includes(a.status)
 const sameDay = (iso) => new Date(iso).toDateString() === new Date().toDateString();
 const groupOf = (d) => String(d.location || 'Other').split(/\s+[-–]\s+/)[0].trim() || 'Other';
 
+const NAV_PATHS = {
+  buildings: 'M4 21V4h10v17M14 9h6v12M2 21h20M8 8h2M8 12h2M8 16h2',
+  overview: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
+  devices: 'M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4',
+  alerts: 'M18 8a6 6 0 10-12 0c0 7-3 8-3 8h18s-3-1-3-8M10.3 21a2 2 0 003.4 0',
+  simulation: 'M4 19V5M4 19h16M7 15l4-5 3 3 5-7',
+  technicians: 'M9 11a4 4 0 100-8 4 4 0 000 8zM2 21a7 7 0 0114 0M16 4a4 4 0 010 7M18 14a6 6 0 014 6',
+  settings: 'M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4',
+  history: 'M12 7v5l3 2M12 21a9 9 0 100-18 9 9 0 000 18',
+  profile: 'M12 12a4 4 0 100-8 4 4 0 000 8zM4 21a8 8 0 0116 0',
+};
+function NavIcon({ name }) {
+  return (
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
+      strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={NAV_PATHS[name]} /></svg>
+  );
+}
+
 /* ---------- Sidebar ---------- */
 export function Sidebar({ user, view, setView, openAlerts, onLogout, items: custom }) {
   const items = custom || [
+    ['buildings', 'Buildings'],
     ['overview', 'Dashboard'],
     ['devices', 'Devices'],
     ['alerts', 'Alerts', openAlerts],
+    ['simulation', 'Simulation'],
     ['technicians', 'Technicians'],
+    ...(user.role === 'ADMIN' ? [['settings', 'Settings']] : []),
   ];
   return (
     <aside className="sidebar">
       <div className="logo">SensorWatch</div>
       <nav>
         {items.map(([id, label, count]) => (
-          <button key={id} className={view === id ? 'nav on' : 'nav'} onClick={() => setView(id)}>
-            {label}
+          <button key={id} aria-current={view === id ? 'page' : undefined} className={view === id ? 'nav on' : 'nav'} onClick={() => setView(id)}>
+            <span className="nav-glyph"><NavIcon name={id} /></span>
+            <span>{label}</span>
             {count > 0 && <em>{count}</em>}
           </button>
         ))}
       </nav>
       <div className="usercard">
-        <div className="avatar">{initials(user.name || user.user_id)}</div>
+        <Avatar id={user.email || user.user_id} name={user.name || user.user_id} role={user.role} />
         <div className="uinfo">
           <strong>{user.name || user.user_id}</strong>
           <span className="role admin">{user.role === 'ADMIN' ? 'Administrator' : 'Technician'}</span>
@@ -140,7 +169,7 @@ function Report({ r }) {
       <Hrow label="Sensors reporting" value={`${r.devices_reporting} / ${r.devices_total}`} pct={rep} tone="green" />
       <Hrow label="Battery (average / lowest)" value={`${num(r.battery?.avg, 0)} / ${num(r.battery?.min, 0)} %`} pct={bat} tone={bat < 20 ? 'red' : bat < 50 ? 'orange' : 'green'} />
       <Hrow label="Humidity (average / lowest / highest)" value={`${num(r.humidity?.avg)} / ${num(r.humidity?.min)} / ${num(r.humidity?.max)} %`} pct={Math.round(r.humidity?.avg ?? 0)} tone="blue" />
-      <div className="hline"><span className="muted small">Temperature (average / lowest / highest)</span><strong>{num(r.temperature?.avg)} / {num(r.temperature?.min)} / {num(r.temperature?.max)} C</strong></div>
+      <div className="hline"><span className="muted small">Temperature (average / lowest / highest)</span><strong>{num(r.temperature?.avg)} / {num(r.temperature?.min)} / {num(r.temperature?.max)} °C</strong></div>
       <div className="hline"><span className="muted small">Measurements</span><strong>{r.measurements}</strong></div>
       <div className="hline"><span className="muted small">Anomalies</span><strong>{r.anomalies}</strong></div>
     </div>
@@ -170,12 +199,13 @@ export function DeviceTable({ devices, selectedId, onSelect, onToggle, compact }
             const v = d.last_values;
             const inactive = d.status === 'INACTIVE';
             return (
-              <tr key={d.device_id} className={`click ${selectedId === d.device_id ? 'sel' : ''}`} onClick={() => onSelect(d.device_id)}>
+              <tr key={d.device_id} className={`click ${selectedId === d.device_id ? 'sel' : ''}`} tabIndex={0} onClick={() => onSelect(d.device_id)}
+                onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) onSelect(d.device_id); }}>
                 <td><strong>{d.device_id}</strong>{d.open_alerts > 0 && <span className="alerttext small"> {d.open_alerts} alert{d.open_alerts > 1 ? 's' : ''}</span>}</td>
                 {compact && <td className="muted">{d.type || '-'}</td>}
                 <td className="muted">{d.location || '-'}</td>
                 <td><span className={`st ${st}`}><i />{STATE_LABEL[st]}</span></td>
-                {!compact && <><td>{v ? `${num(v.temperature)} C` : '-'}</td><td>{v ? `${num(v.humidity, 0)} %` : '-'}</td></>}
+                {!compact && <><td>{v ? `${num(v.temperature)} °C` : '-'}</td><td>{v ? `${num(v.humidity, 0)} %` : '-'}</td></>}
                 <td className={v && v.battery < 15 ? 'low-text' : ''}>{v ? `${num(v.battery, 0)} %` : '-'}</td>
                 <td className="muted">{d.last_seen ? ago(d.last_seen) : '-'}</td>
                 {!compact && (
@@ -424,8 +454,14 @@ export function Detail({ device, onClose }) {
     return () => { off = true; };
   }, [device.device_id, hours]);
 
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
   return (
-    <section className="card detail">
+    <section className="card detail" role="dialog" aria-label={`Details of ${device.device_id}`}>
       <div className="section-head">
         <h2>{device.device_id} <span className="muted small">- {device.location}</span></h2>
         <div className="filters">
@@ -445,7 +481,7 @@ export function Detail({ device, onClose }) {
           {stats && (
             <div className="report">
               <div><span className="muted small">Temperature avg / min / max</span>
-                <strong>{num(stats.temperature?.avg)} / {num(stats.temperature?.min)} / {num(stats.temperature?.max)} C</strong></div>
+                <strong>{num(stats.temperature?.avg)} / {num(stats.temperature?.min)} / {num(stats.temperature?.max)} °C</strong></div>
               <div><span className="muted small">Humidity avg / min / max</span>
                 <strong>{num(stats.humidity?.avg)} / {num(stats.humidity?.min)} / {num(stats.humidity?.max)} %</strong></div>
               <div><span className="muted small">Battery min</span><strong>{num(stats.battery?.min, 0)} %</strong></div>
@@ -453,7 +489,7 @@ export function Detail({ device, onClose }) {
             </div>
           )}
           <div className="charts">
-            <div><h3>Temperature</h3><Chart data={data} field="temperature" color="#FA8C16" unit="C" /></div>
+            <div><h3>Temperature</h3><Chart data={data} field="temperature" color="#FA8C16" unit="°C" /></div>
             <div><h3>Humidity</h3><Chart data={data} field="humidity" color="#1677FF" unit="%" /></div>
             <div><h3>Battery</h3><Chart data={data} field="battery" color="#52C41A" unit="%" /></div>
           </div>
@@ -474,9 +510,12 @@ const STATUS_BADGE = {
 export function Alerts({ open, acknowledged, inProgress = [], resolved = [], technicians, onAck, onAssign, limit }) {
   const [tab, setTab] = useState('OPEN');
   const [busy, setBusy] = useState(null);
+  const [q, setQ] = useState('');
   const sources = { OPEN: open, IN_PROGRESS: inProgress, RESOLVED: resolved, ACKNOWLEDGED: acknowledged };
   const source = sources[tab];
-  const list = limit ? source.slice(0, limit) : source;
+  const needle = q.trim().toLowerCase();
+  const found = source.filter((a) => `${a.device_id} ${a.location || ''} ${a.reason}`.toLowerCase().includes(needle));
+  const list = limit ? found.slice(0, limit) : found;
   const techName = (id) => technicians.find((t) => t.user_id === id)?.name || id;
   const tabLabel = { OPEN: 'open', IN_PROGRESS: 'in progress', RESOLVED: 'fixed', ACKNOWLEDGED: 'acknowledged' }[tab];
 
@@ -497,7 +536,7 @@ export function Alerts({ open, acknowledged, inProgress = [], resolved = [], tec
 
   const rows = (
     <>
-      {list.length === 0 && <div className="muted pad">No {tabLabel} alerts.</div>}
+      {list.length === 0 && <div className="muted pad">{needle ? 'No alerts match your search.' : `No ${tabLabel} alerts.`}</div>}
       {list.map((a) => {
         const canAct = a.status === 'OPEN' || a.status === 'UNRESOLVED';
         const badge = STATUS_BADGE[a.status];
@@ -511,6 +550,7 @@ export function Alerts({ open, acknowledged, inProgress = [], resolved = [], tec
               <div className="muted small">
                 {fmt(a.created_at)}
                 {a.assigned_to && <> - assigned to {techName(a.assigned_to)}</>}
+                <Due a={a} />
                 {a.acknowledged_by && <> - acknowledged by {a.acknowledged_by}</>}
               </div>
               {a.outcome_note && (
@@ -534,7 +574,7 @@ export function Alerts({ open, acknowledged, inProgress = [], resolved = [], tec
                   </select>
                 )}
                 <button className="primary sm" disabled={busy === a.alert_id} onClick={() => run(a.alert_id, () => onAck(a.alert_id))}>
-                  Acknowledge
+                  Dismiss
                 </button>
               </div>
             ) : (
@@ -563,6 +603,7 @@ export function Alerts({ open, acknowledged, inProgress = [], resolved = [], tec
           <div className="section-head pad">
             <h2>Alerts <span className="muted small">{active.length} active</span></h2>
             <div className="filters">
+              <input className="search" type="search" aria-label="Search alerts" placeholder="Search device or problem" value={q} onChange={(e) => setQ(e.target.value)} />
               <button className={tab === 'OPEN' ? 'chip on' : 'chip'} onClick={() => setTab('OPEN')}>Open ({open.length})</button>
               <button className={tab === 'IN_PROGRESS' ? 'chip on' : 'chip'} onClick={() => setTab('IN_PROGRESS')}>In progress ({inProgress.length})</button>
               <button className={tab === 'RESOLVED' ? 'chip on' : 'chip'} onClick={() => setTab('RESOLVED')}>Fixed ({resolved.length})</button>
@@ -625,7 +666,7 @@ export function Technicians({ technicians, alerts = [] }) {
             <tbody>
               {technicians.map((t) => (
                 <tr key={t.user_id}>
-                  <td><div className="who"><div className="avatar sm">{initials(t.name || t.user_id)}</div>{t.name || '-'}</div></td>
+                  <td><div className="who"><Avatar id={t.email || t.user_id} name={t.name || t.user_id} size="sm" />{t.name || '-'}</div></td>
                   <td className="muted">{t.user_id}</td>
                   <td className="muted">{t.email || '-'}</td>
                   <td>{count(t.user_id, (a) => ['OPEN', 'IN_PROGRESS'].includes(a.status))}</td>
@@ -640,12 +681,76 @@ export function Technicians({ technicians, alerts = [] }) {
       <div className="card">
         <h3>Adding a technician</h3>
         <p className="muted small">
-          Technicians can create their own account from the sign-up page (choose Technician). They appear here right away
-          and can then be assigned alerts. You can also still create accounts with the backend script, then they can be assigned alerts
-          and are notified by e-mail:
+          Ask the technician to open the sign-in page, choose "Create an account" and select Technician.
+          They appear in this list right away and can be assigned alerts.
         </p>
-        <pre className="code">python scripts/create_admin.py --user tech1 --password "..." --role TECHNICIAN --name "Karim" --email tech1@example.com</pre>
       </div>
     </section>
+  );
+}
+
+/* ---------- Administrator settings ---------- */
+export function Settings({ user, theme, setTheme }) {
+  const [section, setSection] = useState('appearance');
+  const [, setVersion] = useState(0); // redraws the picker after a photo change
+  const sections = [
+    ['appearance', 'Appearance', 'Personalize your workspace'],
+    ['account', 'Account', 'Administrator identity'],
+    ['platform', 'Platform', 'SensorWatch environment'],
+  ];
+  const email = user.email || 'Not provided by the account';
+  return (
+    <div className="settings-page">
+      <div className="settings-intro">
+        <div>
+          <span className="eyebrow">CONTROL CENTER</span>
+          <h2>Workspace settings</h2>
+          <p className="muted">Manage the look and feel of your monitoring workspace.</p>
+        </div>
+        <span className="settings-secure"><span>●</span> Administrator access</span>
+      </div>
+      <div className="settings-layout">
+        <aside className="settings-nav card">
+          <span className="settings-nav-title">PREFERENCES</span>
+          {sections.map(([id, label, hint]) => (
+            <button key={id} className={section === id ? 'settings-nav-item active' : 'settings-nav-item'} onClick={() => setSection(id)}>
+              <span className="settings-nav-icon">{id === 'appearance' ? '◐' : id === 'account' ? '♙' : '⌘'}</span>
+              <span><strong>{label}</strong><small>{hint}</small></span>
+              <b>›</b>
+            </button>
+          ))}
+        </aside>
+        <section className="settings-content card">
+          {section === 'appearance' && <>
+            <div className="settings-section-heading"><div><span className="eyebrow">PERSONALIZATION</span><h2>Appearance</h2><p className="muted">Choose the visual environment that works best for you.</p></div><span className="settings-icon-large">◐</span></div>
+            <div className="theme-options">
+              <button className={`theme-choice light-preview ${theme === 'light' ? 'selected' : ''}`} onClick={() => theme !== 'light' && setTheme('light')}>
+                <span className="preview-window"><i/><i/><i/><b/><em/></span>
+                <span className="theme-choice-copy"><strong>Light mode</strong><small>Bright, clear and focused</small></span>
+                <span className="theme-radio">{theme === 'light' ? '✓' : ''}</span>
+              </button>
+              <button className={`theme-choice dark-preview ${theme === 'dark' ? 'selected' : ''}`} onClick={() => theme !== 'dark' && setTheme('dark')}>
+                <span className="preview-window"><i/><i/><i/><b/><em/></span>
+                <span className="theme-choice-copy"><strong>Dark mode</strong><small>Comfortable for low-light rooms</small></span>
+                <span className="theme-radio">{theme === 'dark' ? '✓' : ''}</span>
+              </button>
+            </div>
+            <div className="settings-note"><span>✦</span><div><strong>Your preference is saved automatically</strong><p className="muted small">The selected theme stays active when you refresh or reopen SensorWatch on this browser.</p></div></div>
+          </>}
+          {section === 'account' && <>
+            <div className="settings-section-heading"><div><span className="eyebrow">IDENTITY</span><h2>Administrator account</h2><p className="muted">Account details for the current session.</p></div><span className="settings-icon-large">♙</span></div>
+            <div className="account-profile"><Avatar id={user.email || user.user_id} name={user.name || user.user_id} role={user.role} size="lg" /><div><strong>{user.name || user.user_id}</strong><span className="muted small">Administrator</span></div><span className="badge fixed">Active session</span></div>
+            <PhotoPicker value={getPhoto(user.email || user.user_id)} onChange={(v) => { savePhoto(user.email || user.user_id, v); setVersion((n) => n + 1); }} name={user.name || user.user_id} role={user.role} />
+            <div className="settings-fields"><div><label>User ID</label><strong>{user.user_id}</strong></div><div><label>Email address</label><strong>{email}</strong></div><div><label>Role</label><strong>ADMIN</strong></div></div>
+            
+          </>}
+          {section === 'platform' && <>
+            <div className="settings-section-heading"><div><span className="eyebrow">SYSTEM</span><h2>Platform overview</h2><p className="muted">A quick view of the active SensorWatch workspace.</p></div><span className="settings-icon-large">⌘</span></div>
+            <div className="platform-list"><div><span>Application</span><strong>SensorWatch</strong></div><div><span>Workspace</span><strong>IoT monitoring</strong></div><div><span>Access level</span><strong>Administrator</strong></div><div><span>Theme</span><strong>{theme === 'dark' ? 'Dark' : 'Light'}</strong></div><div><span>Environment</span><strong>Connected workspace</strong></div></div>
+            <div className="settings-note"><span>✓</span><div></div></div>
+          </>}
+        </section>
+      </div>
+    </div>
   );
 }

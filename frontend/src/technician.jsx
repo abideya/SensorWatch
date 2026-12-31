@@ -1,6 +1,8 @@
 import { useState } from 'react';
+import { Live } from './live.jsx';
+import { Avatar, PhotoPicker, getPhoto, savePhoto } from './avatar.jsx';
 import { Bell, useNotify } from './notifications.jsx';
-import { Sidebar, Kpi, Bars, lastDays, ago, fmt, initials } from './components.jsx';
+import { Sidebar, Kpi, Bars, lastDays, ago, fmt, Due } from './components.jsx';
 
 const RANK = { HIGH: 0, CRITICAL: 0, MEDIUM: 1, LOW: 2 };
 const bySeverity = (x, y) => (RANK[x.severity] ?? 3) - (RANK[y.severity] ?? 3) || new Date(y.created_at) - new Date(x.created_at);
@@ -68,6 +70,8 @@ function TaskCard({ a, onOutcome }) {
       </div>
       {a.location && <span className="muted small">{a.location}</span>}
       <div>{a.reason}</div>
+      {a.admin_message && <div className="note">Administrator: {a.admin_message}</div>}
+      <Due a={a} />
       {a.outcome_note && <div className="note">Your note: {a.outcome_note}</div>}
       <TaskActions a={a} onOutcome={onOutcome} />
     </article>
@@ -237,14 +241,17 @@ function History({ alerts }) {
 /* ---------- Profile ---------- */
 function Profile({ user, alerts }) {
   const { sound, perm, toggleSound, enableDesktop } = useNotify();
+  const [, setVersion] = useState(0); // redraws the picker after a photo change
   return (
     <div className="two">
       <section className="card">
         <div className="profile-head">
-          <div className="avatar lg">{initials(user.name || user.user_id)}</div>
+          <Avatar id={user.email || user.user_id} name={user.name || user.user_id} size="lg" />
           <div><h2>{user.name || user.user_id}</h2><span className="muted small">{user.user_id}</span></div>
           <span className="badge progress">Technician</span>
         </div>
+        <PhotoPicker value={getPhoto(user.email || user.user_id)} name={user.name || user.user_id}
+          onChange={(v) => { savePhoto(user.email || user.user_id, v); setVersion((n) => n + 1); }} />
         <div className="sumrow"><span>Alerts assigned to me</span><strong>{alerts.length}</strong></div>
         <div className="sumrow"><span>Fixed</span><strong className="ok-text">{alerts.filter((a) => a.status === 'RESOLVED').length}</strong></div>
         <div className="sumrow"><span>Could not fix</span><strong className="bad-text">{alerts.filter((a) => a.status === 'UNRESOLVED').length}</strong></div>
@@ -279,7 +286,7 @@ function Profile({ user, alerts }) {
 }
 
 /* ---------- Technician shell: same sidebar and layout as the administrator ---------- */
-export function TechnicianView({ user, alerts, view, setView, onOutcome, onLogout, updated, error, onRefresh }) {
+export function TechnicianView({ user, alerts, view, setView, onOutcome, onLogout, updated, error, onRefresh, theme = 'light', toggleTheme }) {
   const page = TITLES[view] ? view : 'alerts';
   const items = [
     ['overview', 'Dashboard'],
@@ -297,8 +304,9 @@ export function TechnicianView({ user, alerts, view, setView, onOutcome, onLogou
             <span className="muted small">You only see the alerts assigned to you.</span>
           </div>
           <div className="header-right">
-            <span className="live"><i className="pulse" /> Live - {updated ? updated.toLocaleTimeString() : '...'}</span>
+            <Live ok={!error} updated={updated} />
             <button className="chip" onClick={onRefresh}>Refresh</button>
+            <button className="theme-toggle" onClick={toggleTheme} aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`} title={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}><span>{theme === "dark" ? "☀" : "☾"}</span><span className="theme-toggle-label">{theme === "dark" ? "Light mode" : "Dark mode"}</span></button>
             <Bell />
           </div>
         </header>

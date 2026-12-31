@@ -1,0 +1,23 @@
+{
+  "started_at": "2026-12-31T18:47:08.890Z",
+  "sensors": 10,
+  "interval_s": 5,
+  "duration_s": 60.1,
+  "requests": 120,
+  "success": 120,
+  "errors": 0,
+  "error_rate_percent": 0.0,
+  "throughput_rps": 2.0,
+  "latency_ms": {
+    "mean": 454.8,
+    "p50": 324.6,
+    "p95": 883.5,
+    "max": 2765.2
+  },
+  "status_codes": {
+    "201": 120
+  },
+  "exceptions": {},
+  "rounds_late": 0,
+  "injected_events": []
+}

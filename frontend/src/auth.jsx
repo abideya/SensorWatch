@@ -1,5 +1,8 @@
+
 import { useState } from 'react';
 import { api, USE_MOCK } from './api.js';
+import { PhotoPicker, savePhoto, getPhoto } from './avatar.jsx';
+import { Scene } from './scene.jsx';
 
 const strength = (p) => {
   let s = 0;
@@ -9,42 +12,70 @@ const strength = (p) => {
   if (/\d/.test(p) || /[^A-Za-z0-9]/.test(p)) s++;
   return s;
 };
+
 const LABELS = ['Too short', 'Weak', 'Okay', 'Good', 'Strong'];
 
 export function LoginPage({ onAuth, notice }) {
-  const [mode, setMode] = useState('signin'); // 'signin' | 'signup'
-  const [userId, setUserId] = useState('');
+  const [mode, setMode] = useState('signin');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
   const [role, setRole] = useState('TECHNICIAN');
   const [confirm, setConfirm] = useState('');
   const [invite, setInvite] = useState('');
   const [show, setShow] = useState(false);
+  const [photo, setPhoto] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+
   const signup = mode === 'signup';
   const sc = strength(password);
 
-  const switchMode = (m) => { setMode(m); setError(''); };
+  const switchMode = (m) => {
+    setMode(m);
+    setError('');
+  };
 
   async function submit(e) {
     e.preventDefault();
     setError('');
-    if (signup) {
-      if (password.length < 8) return setError('Choose a password with at least 8 characters.');
-      if (password !== confirm) return setError('The two passwords are not the same.');
+
+    const normalizedEmail = email.trim().toLowerCase();
+
+    if (!normalizedEmail) {
+      return setError('Please enter your email address.');
     }
+
+    if (signup) {
+      if (password.length < 8) {
+        return setError('Choose a password with at least 8 characters.');
+      }
+
+      if (password !== confirm) {
+        return setError('The two passwords are not the same.');
+      }
+    }
+
     setLoading(true);
+
     try {
       const { token, user } = signup
         ? await api.signup({
-          user_id: userId.trim(), password, role, name: name.trim(), email: userId.trim(),
-          ...(role === 'ADMIN' ? { invite_code: invite.trim() } : {}),
-        })
-        : await api.login(userId.trim(), password);
+            user_id: normalizedEmail,
+            password,
+            role,
+            name: name.trim(),
+            email: normalizedEmail,
+            ...(role === 'ADMIN'
+              ? { invite_code: invite.trim() }
+              : {}),
+          })
+        : await api.login(normalizedEmail, password);
+
+      if (signup && photo) savePhoto(user.email || user.user_id, photo);
       onAuth(token, user);
     } catch (err) {
-      setError(err.message);
+      setError(err.message || 'Authentication failed.');
     } finally {
       setLoading(false);
     }
@@ -54,109 +85,183 @@ export function LoginPage({ onAuth, notice }) {
     <div className="auth">
       <aside className="hero">
         <div className="logo hero-logo">SensorWatch</div>
-        <div className="preview" aria-hidden="true">
-          <div className="preview-title">Device overview, live dashboard</div>
-          <div className="preview-bars">
-            {[38, 55, 44, 70, 52, 80, 60, 92, 74, 100].map((h, i) => (
-              <i key={i} className={i === 9 ? 'hi' : ''} style={{ height: `${h}%` }} />
-            ))}
-          </div>
-          <div className="preview-stats">
-            <div><strong>12</strong><span>Devices</span></div>
-            <div><strong>98%</strong><span>Online</span></div>
-            <div><strong>0</strong><span>Open alerts</span></div>
-          </div>
-          {[['TH-B1-001', 'Online', 'ok'], ['TH-B2-002', 'Online', 'ok'], ['TH-B3-004', 'Alert', 'bad'], ['TH-B2-011', 'Offline', 'off']].map(([id, st, c]) => (
-            <div className="preview-row" key={id}><i className={c} /><span>{id}</span><b className={c}>{st}</b></div>
-          ))}
-        </div>
-        <h1>Know about it<br />before it breaks.</h1>
-        <p>IoT monitoring, anomaly detection and fleet supervision, built on AWS serverless.</p>
-        <ul>
-          <li>Fleet status: online, offline, alert</li>
-          <li>Alerts on threshold, variation, statistical and battery rules</li>
-          <li>Temperature, humidity and battery history</li>
-          <li>Technicians receive their alerts and report if each one is fixed</li>
-        </ul>
-        <div className="orb o1" /><div className="orb o2" />
+
+        <h1>Monitor every sensor from one place.</h1>
+        <p>Live device status, clear alerts and a repair follow-up for your team.</p>
+        <Scene
+          name={signup ? name.trim() : ''}
+          role={signup ? role : 'TECHNICIAN'}
+          photo={signup ? photo : getPhoto(email)}
+        />
       </aside>
 
       <main className="auth-side">
         <form className="auth-card" onSubmit={submit}>
           <h2>{signup ? 'Create your account' : 'Sign in'}</h2>
+
           <p className="muted">
             {signup
               ? 'Choose your role, then fill in your details.'
-              : 'Sign in with your email (or user id) and password. Administrators and technicians use the same page.'}
+              : 'Sign in with your email and password. Administrators and technicians use the same page.'}
           </p>
 
           {USE_MOCK && !signup && (
             <div className="notice">
-              Demo mode: no API URL configured. Administrator: <strong>admin@sensorwatch.com</strong> / <strong>admin123</strong>.
-              Technician: <strong>tech1</strong> / <strong>tech12345</strong>.
+              Demo mode: no API URL configured. Administrator:{' '}
+              <strong>admin@sensorwatch.com</strong> /{' '}
+              <strong>admin123</strong>.
+              Technician: <strong>tech1</strong> /{' '}
+              <strong>tech12345</strong>.
             </div>
           )}
+
           {USE_MOCK && signup && (
-            <div className="notice">Demo mode: the administrator invite code is <strong>SENSOR-ADMIN</strong>.</div>
+            <div className="notice">
+              Demo mode: the administrator invite code is{' '}
+              <strong>SENSOR-ADMIN</strong>.
+            </div>
           )}
+
           {notice && <div className="notice">{notice}</div>}
 
           {signup && (
             <fieldset className="roles">
               <legend>I am a</legend>
+
               <label className={`rolebox ${role === 'TECHNICIAN' ? 'on' : ''}`}>
-                <input type="radio" name="role" checked={role === 'TECHNICIAN'} onChange={() => setRole('TECHNICIAN')} />
+                <input
+                  type="radio"
+                  name="role"
+                  checked={role === 'TECHNICIAN'}
+                  onChange={() => setRole('TECHNICIAN')}
+                />
                 <strong>Technician</strong>
                 <span>See my assigned alerts and report if they are fixed.</span>
               </label>
+
               <label className={`rolebox ${role === 'ADMIN' ? 'on' : ''}`}>
-                <input type="radio" name="role" checked={role === 'ADMIN'} onChange={() => setRole('ADMIN')} />
+                <input
+                  type="radio"
+                  name="role"
+                  checked={role === 'ADMIN'}
+                  onChange={() => setRole('ADMIN')}
+                />
                 <strong>Administrator</strong>
                 <span>Manage devices, assign alerts, follow repairs.</span>
               </label>
             </fieldset>
           )}
 
+          {signup && <PhotoPicker value={photo} onChange={setPhoto} name={name} role={role} />}
+
           {signup && (
-            <label>Full name
-              <input required autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Karim Ben Salah" />
+            <label>
+              Full name
+              <input
+                required
+                autoComplete="name"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Karim Ben Salah"
+              />
             </label>
           )}
 
-          <label>{signup ? 'Email' : 'Email or user id'}
-            <input required autoFocus={!signup} type={signup ? 'email' : 'text'} autoComplete="username" value={userId} onChange={(e) => setUserId(e.target.value)} placeholder={signup ? 'you@company.com' : 'admin@sensorwatch.com'} />
-            {signup && role === 'TECHNICIAN' && <span className="muted small">Alert e-mails are sent to this address.</span>}
+          <label>
+            Email
+            <input
+              required
+              autoFocus={!signup}
+              maxLength={254}
+              type="email"
+              autoComplete="username"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="admin@sensorwatch.com"
+            />
+
+            {signup && role === 'TECHNICIAN' && (
+              <span className="muted small">
+                Alert e-mails are sent to this address.
+              </span>
+            )}
           </label>
-          <label>Password
+
+          <label>
+            Password
             <div className="pw">
-              <input type={show ? 'text' : 'password'} required autoComplete={signup ? 'new-password' : 'current-password'} value={password} onChange={(e) => setPassword(e.target.value)} placeholder={signup ? 'At least 8 characters' : 'Password'} />
-              <button type="button" onClick={() => setShow(!show)}>{show ? 'Hide' : 'Show'}</button>
+              <input
+                type={show ? 'text' : 'password'}
+                required
+                autoComplete={signup ? 'new-password' : 'current-password'}
+                maxLength={128}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder={signup ? 'At least 8 characters' : 'Password'}
+              />
+
+              <button
+                type="button"
+                aria-label={show ? 'Hide password' : 'Show password'}
+                onClick={() => setShow(!show)}
+              >
+                {show ? 'Hide' : 'Show'}
+              </button>
             </div>
+
             {signup && password && (
-              <span className={`meter s${sc}`}><i /><i /><i /><i /><b>{LABELS[sc]}</b></span>
+              <span className={`meter s${sc}`}>
+                <i /><i /><i /><i />
+                <b>{LABELS[sc]}</b>
+              </span>
             )}
           </label>
 
           {signup && (
-            <label>Confirm password
-              <input type={show ? 'text' : 'password'} required autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />
+            <label>
+              Confirm password
+              <input
+                type={show ? 'text' : 'password'}
+                required
+                autoComplete="new-password"
+                value={confirm}
+                onChange={(e) => setConfirm(e.target.value)}
+              />
             </label>
           )}
 
           {signup && role === 'ADMIN' && (
-            <label>Administrator invite code
-              <input required value={invite} onChange={(e) => setInvite(e.target.value)} placeholder="Ask the platform owner" />
-              <span className="muted small">Only people with this code can create an administrator account.</span>
+            <label>
+              Administrator invite code
+              <input
+                required
+                value={invite}
+                onChange={(e) => setInvite(e.target.value)}
+                placeholder="Ask the platform owner"
+              />
+              <span className="muted small">
+                Only people with this code can create an administrator account.
+              </span>
             </label>
           )}
 
-          {error && <div className="error">{error}</div>}
+          {error && <div className="error" role="alert">{error}</div>}
+
           <button className="primary" disabled={loading}>
-            {loading ? 'Please wait...' : signup ? 'Create account' : 'Sign in'}
+            {loading
+              ? 'Please wait...'
+              : signup
+                ? 'Create account'
+                : 'Sign in'}
           </button>
+
           <p className="auth-switch muted">
             {signup ? 'Already have an account?' : 'New here?'}{' '}
-            <button type="button" className="link" onClick={() => switchMode(signup ? 'signin' : 'signup')}>
+            <button
+              type="button"
+              className="link"
+              onClick={() => switchMode(signup ? 'signin' : 'signup')}
+            >
               {signup ? 'Sign in' : 'Create an account'}
             </button>
           </p>
