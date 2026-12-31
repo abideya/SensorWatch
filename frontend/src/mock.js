@@ -126,7 +126,7 @@ function maybeGenerate() {
 
 const enter = () => { sync(); maybeGenerate(); };
 const me = () => {
-  const c = decodeToken(localStorage.getItem('sw_token') || '');
+  const c = decodeToken(sessionStorage.getItem('sw_token') || '');
   const id = c && String(c.sub).toLowerCase();
   return id && USERS[id] ? { id, ...USERS[id] } : null;
 };

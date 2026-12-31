@@ -32,7 +32,7 @@ def handler(event, context):
         raise Exception("Unauthorized")  # API Gateway turns this exact message into a 401
 
     role = str(claims.get("role"))
-    effect = "Allow" if role == "ADMIN" else "Deny"  # Deny -> 403 for any other role
+    effect = "Allow" if role in ("ADMIN", "TECHNICIAN") else "Deny"  # Deny -> 403 for any other role
     if effect == "Deny":
         logs.log("WARNING", "auth_forbidden", user=claims.get("sub"), role=role)
     return _policy(str(claims.get("sub", "unknown")), effect, _stage_wildcard(event["methodArn"]),
