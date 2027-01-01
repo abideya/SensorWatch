@@ -2,7 +2,7 @@
 // Example: https://abc123.execute-api.us-east-1.amazonaws.com/prod
 // Leave empty to run the dashboard on demo data (no backend needed).
 window.SENSORWATCH_CONFIG = {
-  API_URL: 'https://ypjzi1ltuj.execute-api.us-east-1.amazonaws.com/v1',
+  API_URL: 'https://12bwrgilhb.execute-api.us-east-1.amazonaws.com/v1',
 };
 
 
