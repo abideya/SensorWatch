@@ -1,0 +1,70 @@
+name: CD
+
+# Manuel : les identifiants du Learner Lab expirent a chaque session.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  deploy:
+    needs: ci
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+      AWS_SESSION_TOKEN: ${{ secrets.AWS_SESSION_TOKEN }}
+      AWS_DEFAULT_REGION: us-east-1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Verifier la session AWS
+        run: |
+          ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
+          echo "CODE_BUCKET=sensorwatch-code-$ACCOUNT" >> "$GITHUB_ENV"
+
+      - name: Empaqueter et envoyer les Lambdas
+        run: |
+          aws s3api head-bucket --bucket "$CODE_BUCKET" 2>/dev/null || aws s3 mb "s3://$CODE_BUCKET"
+          for dir in authorizer ingest devices_query analyze offline_check aggregate_export; do
+            name=${dir//_/-}
+            mkdir -p "build/$name"
+            cp -r backend/$dir/. backend/common "build/$name/"
+            (cd "build/$name" && zip -qr "../$name.zip" . -x '*__pycache__*')
+            aws s3 cp "build/$name.zip" "s3://$CODE_BUCKET/lambda/$name.zip"
+          done
+
+      - name: Deployer les stacks CloudFormation
+        env:
+          JWT_SECRET: ${{ secrets.JWT_SECRET }}
+          ADMIN_EMAIL: ${{ secrets.ADMIN_EMAIL }}
+        run: bash infrastructure/deploy.sh "$CODE_BUCKET"
+
+      - name: Mettre a jour le code des Lambdas
+        run: |
+          for name in authorizer ingest devices-query analyze offline-check aggregate-export; do
+            aws lambda update-function-code --function-name "SensorWatch-$name" \
+              --s3-bucket "$CODE_BUCKET" --s3-key "lambda/$name.zip" >/dev/null
+            aws lambda wait function-updated --function-name "SensorWatch-$name"
+          done
+
+      - name: Deployer le frontend
+        run: |
+          out() { aws cloudformation describe-stacks --stack-name SensorWatch-compute \
+            --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text; }
+          printf "window.SENSORWATCH_CONFIG = { API_URL: '%s' };\n" "$(out ApiUrl)" > frontend/public/config.js
+          (cd frontend && npm ci && npm run build)
+          aws s3 sync frontend/dist "s3://$(out DashboardBucketName)" --delete

@@ -91,7 +91,7 @@ def test_authorizer_allows_an_admin_token():
 
 def test_authorizer_denies_other_roles():
     authorizer = load_handler("authorizer")
-    token = jwt_utils.sign({"sub": "tech1", "role": "TECHNICIAN"}, SECRET)
+    token = jwt_utils.sign({"sub": "sim1", "role": "SIMULATOR"}, SECRET)
     assert authorizer.handler(auth_event(token), None)["policyDocument"]["Statement"][0]["Effect"] == "Deny"
 
 
@@ -125,6 +125,16 @@ def state_update(tables):
     return next(c for c in calls if c["Key"]["pk"].startswith("DEVICE#"))
 
 
+def alerts_written(tables):
+    items = [c.kwargs["Item"] for c in tables["DATA_TABLE"].put_item.call_args_list]
+    return [i for i in items if i["pk"].startswith("ALERT#")]
+
+
+def state_update(tables):
+    calls = [c.kwargs for c in tables["DATA_TABLE"].update_item.call_args_list]
+    return next(c for c in calls if c["Key"]["pk"].startswith("DEVICE#"))
+
+
 def test_analyze_creates_an_alert_updates_the_state_and_notifies(tables, monkeypatch):
     analyze = load_handler("analyze")
     monkeypatch.setattr(config, "load_thresholds", lambda *a, **k: dict(config.DEFAULTS))
@@ -134,14 +144,14 @@ def test_analyze_creates_an_alert_updates_the_state_and_notifies(tables, monkeyp
     result = analyze.handler({"Records": [stream_record()]}, None)
 
     assert result["analyzed"] == 1 and result["alerts"] == 2  # THRESHOLD + SUDDEN_VARIATION
-    alerts = [c.kwargs["Item"] for c in tables["DATA_TABLE"].put_item.call_args_list]
+    alerts = alerts_written(tables)
     threshold = next(a for a in alerts if a["type"] == "THRESHOLD")
     assert threshold["device_id"] == "TH-B2-014" and threshold["value"] == Decimal("79.0")
     assert threshold["status"] == "OPEN" and threshold["gsi1pk"] == "ALERT_STATUS#OPEN"
     assert threshold["reason"] == "Temperature 79.0 above maximum threshold 45.0"
-    state_update = tables["DATA_TABLE"].update_item.call_args.kwargs
-    assert state_update["Key"] == {"pk": "DEVICE#TH-B2-014", "sk": "STATE"}
-    assert state_update["ExpressionAttributeValues"][":n"] == 2
+    state = state_update(tables)
+    assert state["Key"] == {"pk": "DEVICE#TH-B2-014", "sk": "STATE"}
+    assert state["ExpressionAttributeValues"][":n"] == 2
     assert tables["sns"].publish.call_count == 2
 
 
@@ -155,7 +165,7 @@ def test_analyze_does_not_raise_the_same_alert_again_during_the_cooldown(tables,
 
     result = analyze.handler({"Records": [stream_record()]}, None)
     assert result["alerts"] == 0
-    tables["DATA_TABLE"].put_item.assert_not_called()
+    assert alerts_written(tables) == []
 
 
 def test_analyze_normal_measurement_only_refreshes_the_state(tables, monkeypatch):
@@ -165,8 +175,8 @@ def test_analyze_normal_measurement_only_refreshes_the_state(tables, monkeypatch
     tables["DATA_TABLE"].get_item.return_value = {}
     result = analyze.handler({"Records": [stream_record(temperature="23.5")]}, None)
     assert result["alerts"] == 0
-    tables["DATA_TABLE"].put_item.assert_not_called()
-    assert tables["DATA_TABLE"].update_item.call_args.kwargs["ExpressionAttributeValues"][":on"] == "ONLINE"
+    assert alerts_written(tables) == []
+    assert state_update(tables)["ExpressionAttributeValues"][":on"] == "ONLINE"
 
 
 def test_analyze_errors_are_not_swallowed(tables, monkeypatch):
@@ -194,9 +204,9 @@ def api_event(method, proxy=None, body=None, role="ADMIN", query=None, resource=
 
 def test_login_returns_a_verifiable_token(tables):
     api = load_handler("devices_query")
-    tables["USERS_TABLE"].get_item.return_value = {
-        "Item": {"user_id": "admin", "role": "ADMIN", "password_hash": jwt_utils.hash_password("s3cret-pass")}}
-    result = api.handler(api_event("POST", body={"user_id": "admin", "password": "s3cret-pass"},
+    tables["USERS_TABLE"].scan.return_value = {
+        "Items": [{"user_id": "admin", "role": "ADMIN", "email": "admin@example.com", "password_hash": jwt_utils.hash_password("s3cret-pass")}]}
+    result = api.handler(api_event("POST", body={"email": "admin@example.com", "password": "s3cret-pass"},
                                    role=None, resource="/auth/login"), None)
     assert result["statusCode"] == 200
     assert jwt_utils.verify(json.loads(result["body"])["token"], SECRET)["role"] == "ADMIN"
@@ -204,9 +214,9 @@ def test_login_returns_a_verifiable_token(tables):
 
 def test_login_with_a_wrong_password_is_a_401(tables):
     api = load_handler("devices_query")
-    tables["USERS_TABLE"].get_item.return_value = {
-        "Item": {"user_id": "admin", "role": "ADMIN", "password_hash": jwt_utils.hash_password("s3cret-pass")}}
-    result = api.handler(api_event("POST", body={"user_id": "admin", "password": "nope"},
+    tables["USERS_TABLE"].scan.return_value = {
+        "Items": [{"user_id": "admin", "role": "ADMIN", "email": "admin@example.com", "password_hash": jwt_utils.hash_password("s3cret-pass")}]}
+    result = api.handler(api_event("POST", body={"email": "admin@example.com", "password": "nope"},
                                    role=None, resource="/auth/login"), None)
     assert result["statusCode"] == 401
     assert json.loads(result["body"])["error"]["code"] == "INVALID_CREDENTIALS"
