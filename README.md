@@ -4,7 +4,7 @@
 **Project:** AWS Cloud Architecture  
 **Project Name:** SensorWatch  
 **AWS Region:** `us-east-1` (N. Virginia)  
-**Status:** Under Development
+
 
 ---
 
