@@ -65,23 +65,47 @@ def resolve_config(args):
 
 # ---------------------------------------------------------------- simulated sensor
 class Sensor:
-    def __init__(self, index, rng):
+    def __init__(self, index, rng, sensors_per_building=8):
         self.rng = rng
-        self.device_id = f"TH-B{index // 100 + 1}-{index % 100 + 1:03d}"
+
+        building_number = index // sensors_per_building + 1
+        sensor_number = index % sensors_per_building + 1
+
+        self.building_id = f"B{building_number}"
+        self.building_name = f"Building {building_number}"
+
+        self.device_id = (
+            f"TH-{self.building_id}-{sensor_number:03d}"
+        )
+
         self.temperature = rng.uniform(21.0, 25.0)
         self.humidity = rng.uniform(40.0, 55.0)
         self.battery = rng.uniform(70.0, 100.0)
 
     def measurement(self, timestamp, temperature=None, battery=None):
-        # slow random walk so that normal data never triggers R1/R2/R3
-        self.temperature = min(28.0, max(18.0, self.temperature + self.rng.uniform(-0.4, 0.4)))
-        self.humidity = min(60.0, max(35.0, self.humidity + self.rng.uniform(-0.8, 0.8)))
+        self.temperature = min(
+            28.0,
+            max(18.0, self.temperature + self.rng.uniform(-0.4, 0.4))
+        )
+
+        self.humidity = min(
+            60.0,
+            max(35.0, self.humidity + self.rng.uniform(-0.8, 0.8))
+        )
+
         self.battery = max(20.0, self.battery - 0.01)
+
         return {
             "device_id": self.device_id,
-            "temperature": round(self.temperature if temperature is None else temperature, 1),
+            "building_id": self.building_id,
+            "building_name": self.building_name,
+            "temperature": round(
+                self.temperature if temperature is None else temperature, 1
+            ),
             "humidity": round(self.humidity, 1),
-            "battery": int(self.battery if battery is None else battery),
+            "battery": int(
+                self.battery if battery is None else battery
+            ),
             "timestamp": timestamp,
         }
 
@@ -112,20 +136,39 @@ def percentile(sorted_values, p):
 # ---------------------------------------------------------------- main run
 def run(args, api_url, api_key):
     rng = random.Random(args.seed)
-    sensors = [Sensor(i, rng) for i in range(args.sensors)]
-    if args.only_sensor is not None:
-     sensors = [s for s in sensors if s.device_id == f"TH-B1-{args.only_sensor:03d}"]
+    all_sensors = [
+        Sensor(i, rng, args.sensors_per_building)
+        for i in range(args.sensors)
+    ]
+
+    if args.only_device and args.only_sensor is not None:
+        sys.exit("Use either --only-device or --only-sensor, not both.")
+
+    sensors = all_sensors
+    if args.only_device:
+        requested_ids = set(args.only_device)
+        available_ids = {sensor.device_id for sensor in all_sensors}
+        unknown_ids = requested_ids - available_ids
+        if unknown_ids:
+            sys.exit("Unknown device ID(s): " + ", ".join(sorted(unknown_ids))
+                     + ". Increase --sensors or check --sensors-per-building.")
+        sensors = [sensor for sensor in all_sensors if sensor.device_id in requested_ids]
+    elif args.only_sensor is not None:
+        sensors = [s for s in sensors if s.device_id == f"TH-B1-{args.only_sensor:03d}"]
 
     if args.exclude_sensor is not None:
-      sensors = [s for s in sensors if s.device_id != f"TH-B1-{args.exclude_sensor:03d}"]
+        sensors = [s for s in sensors if s.device_id != f"TH-B1-{args.exclude_sensor:03d}"]
+
     if not sensors:
-      sys.exit("No sensors selected. Check --sensors, --only-sensor and --exclude-sensor.")
+        sys.exit("No sensors selected. Check your sensor selection arguments.")
+
     print("Selected sensors:", [s.device_id for s in sensors])
-    order = list(range(args.sensors))
+    selected_count = len(sensors)
+    order = list(range(selected_count))
     rng.shuffle(order)
     wanted = args.anomaly_count + args.battery_count + args.silence_count
-    if wanted > args.sensors:
-        sys.exit("anomaly + battery + silence counts exceed the number of sensors")
+    if wanted > selected_count:
+        sys.exit("anomaly + battery + silence counts exceed the number of selected sensors")
     anomaly_ids = set(order[: args.anomaly_count])
     battery_ids = set(order[args.anomaly_count: args.anomaly_count + args.battery_count])
     silence_ids = set(order[args.anomaly_count + args.battery_count: wanted])
@@ -138,7 +181,7 @@ def run(args, api_url, api_key):
     late_rounds = 0
     sent = 0
 
-    print(f"Simulating {args.sensors} sensors for {args.duration}s (every {args.interval}s) -> {url}")
+    print(f"Simulating {len(sensors)} selected sensors for {args.duration}s (every {args.interval}s) -> {url}")
     start = time.monotonic()
     started_at = iso_millis()
     round_no = 0
@@ -205,7 +248,8 @@ def run(args, api_url, api_key):
     ordered = sorted(latencies)
     summary = {
         "started_at": started_at,
-        "sensors": args.sensors,
+        "sensors": len(sensors),
+        "selected_devices": [sensor.device_id for sensor in sensors],
         "interval_s": args.interval,
         "duration_s": round(total_time, 1),
         "requests": sent,
@@ -230,8 +274,12 @@ def run(args, api_url, api_key):
 def main():
     p = argparse.ArgumentParser(description="SensorWatch IoT simulator")
     p.add_argument("--sensors", type=int, default=10, help="number of simulated sensors (10, 100, 500...)")
+    p.add_argument("--sensors-per-building", type=int, default=8,
+                   help="number of sensors assigned to each building")
+    p.add_argument("--only-device", nargs="+", default=None,
+                   help="send only to these device IDs (for example TH-B1-001 TH-B2-001)")
     p.add_argument("--only-sensor", type=int, default=None,
-               help="send only to this sensor number (1-based)")
+                   help="send only to this sensor number in Building 1 (1-based)")
     p.add_argument("--exclude-sensor", type=int, default=None,
                help="exclude this sensor number (1-based)")
     p.add_argument("--duration", type=float, default=60, help="test duration in seconds")

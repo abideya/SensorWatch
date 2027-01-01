@@ -23,36 +23,155 @@ function cellStyle(d, metric) {
   return { background: `hsl(${hue} 75% ${82 - k * 48}%)` };
 }
 
-export function Buildings({ devices, alerts, technicians, onSelect, onAck, onAssign }) {
+
+const BUILDING_COUNT = 3;
+const SENSORS_PER_BUILDING = 8;
+
+export function Buildings({
+  devices,
+  alerts,
+  technicians,
+  onSelect,
+  onAck,
+  onAssign
+}) {
   const [metric, setMetric] = useState('state');
   const [open, setOpen] = useState(1);
-  const groups = Array.from({ length: 16 }, () => []);
-  devices.forEach((d) => groups[buildingOf(d.device_id) - 1]?.push(d));
-  const sensors = groups[open - 1];
-  const mine = alerts.filter((a) => buildingOf(a.device_id) === open);
-  const by = (s) => mine.filter((a) => a.status === s);
+
+  // Keep only the first 3 buildings and 8 sensors per building.
+  const groups = Array.from(
+    { length: BUILDING_COUNT },
+    () => []
+  );
+
+  devices.forEach((d) => {
+    const building = buildingOf(d.device_id);
+    const sensorNumber = Number(d.device_id.split('-').pop());
+
+    if (
+      building >= 1 &&
+      building <= BUILDING_COUNT &&
+      sensorNumber >= 1 &&
+      sensorNumber <= SENSORS_PER_BUILDING
+    ) {
+      groups[building - 1].push(d);
+    }
+  });
+
+  const actualSensors = groups[open - 1] || [];
+
+  // Always display 8 sensor positions per building.
+  const byId = new Map(
+    actualSensors.map((d) => [d.device_id, d])
+  );
+
+  const sensors = Array.from(
+    { length: SENSORS_PER_BUILDING },
+    (_, index) => {
+      const id = `TH-B${open}-${String(index + 1).padStart(3, '0')}`;
+
+      return byId.get(id) || {
+        device_id: id,
+        state: 'NO_DATA',
+        last_values: {},
+        missing: true
+      };
+    }
+  );
+
+  const mine = alerts.filter(
+    (a) => buildingOf(a.device_id) === open
+  );
+
+  const by = (status) =>
+    mine.filter((a) => a.status === status);
+
+  const totalReporting = groups.reduce(
+    (total, group) => total + group.length,
+    0
+  );
 
   return (
     <section className="stack">
-      <div className="metric-switch" role="group" aria-label="Colour the sensors by">
+
+      {/* Measurement filters */}
+      <div className="metric-switch" role="group">
         {Object.entries(METRICS).map(([id, [label]]) => (
-          <button key={id} className="chip" aria-pressed={metric === id} onClick={() => setMetric(id)}>{label}</button>
+          <button
+            key={id}
+            className="chip"
+            aria-pressed={metric === id}
+            onClick={() => setMetric(id)}
+          >
+            {label}
+          </button>
         ))}
-        <span className="muted small">{devices.filter((d) => buildingOf(d.device_id)).length} of 1600 sensors reporting</span>
+
+        <span className="muted small">
+          {totalReporting} of 24 sensors reporting
+        </span>
       </div>
+
+      {/* Three buildings */}
       <div className="buildings">
         {groups.map((list, i) => {
-          const count = alerts.filter((a) => buildingOf(a.device_id) === i + 1 && !['RESOLVED', 'ACKNOWLEDGED'].includes(a.status)).length;
-          const byId = new Map(list.map((d) => [d.device_id, d]));
+          const buildingNumber = i + 1;
+
+          const count = alerts.filter(
+            (a) =>
+              buildingOf(a.device_id) === buildingNumber &&
+              !['RESOLVED', 'ACKNOWLEDGED'].includes(a.status)
+          ).length;
+
+          const sensorMap = new Map(
+            list.map((d) => [d.device_id, d])
+          );
+
+          const eightSensors = Array.from(
+            { length: SENSORS_PER_BUILDING },
+            (_, n) =>
+              sensorMap.get(
+                `TH-B${buildingNumber}-${String(n + 1).padStart(3, '0')}`
+              )
+          );
+
           return (
-            <button key={i} className="building" aria-pressed={open === i + 1} onClick={() => setOpen(i + 1)}>
-              <span className="row"><strong>Building {i + 1}</strong>{count > 0 && <em>{count} alert{count > 1 ? 's' : ''}</em>}</span>
-              <span className="windows">
-                {Array.from({ length: 100 }, (_, n) => {
-                  const d = byId.get(`TH-B${i + 1}-${String(n + 1).padStart(3, '0')}`);
-                  return <i key={n} className={d ? `w-${d.state.toLowerCase()}` : ''} style={d && cellStyle(d, metric)} />;
-                })}
+            <button
+              key={buildingNumber}
+              className="building"
+              aria-pressed={open === buildingNumber}
+              onClick={() => setOpen(buildingNumber)}
+            >
+              <span className="row">
+                <strong>Building {buildingNumber}</strong>
+
+                {count > 0 && (
+                  <em>
+                    {count} alert{count > 1 ? 's' : ''}
+                  </em>
+                )}
               </span>
+
+              {/* 8 sensor indicators */}
+              <span className="windows">
+                {eightSensors.map((d, n) => (
+                  <i
+                    key={n}
+                    title={
+                      d
+                        ? d.device_id + ' - ' + d.state
+                        : `TH-B${buildingNumber}-${String(n + 1).padStart(3, '0')} - No data`
+                    }
+                    className={
+                      d
+                        ? `w-${String(d.state || 'unknown').toLowerCase()}`
+                        : ''
+                    }
+                    style={d ? cellStyle(d, metric) : undefined}
+                  />
+                ))}
+              </span>
+
               <span className="readings">
                 <span>{average(list, 'temperature')} °C</span>
                 <span>{average(list, 'humidity')} % RH</span>
@@ -63,30 +182,98 @@ export function Buildings({ devices, alerts, technicians, onSelect, onAck, onAss
         })}
       </div>
 
+      {/* Selected building sensors */}
       <div className="card flush">
-        <div className="section-head pad"><h2>Building {open}: sensors</h2><span className="muted small">{sensors.length} of 100</span></div>
+        <div className="section-head pad">
+          <h2>Building {open}: Sensors</h2>
+          <span className="muted small">
+            {actualSensors.length} of 8 reporting
+          </span>
+        </div>
+
         <div className="table-wrap sensor-table">
           <table>
-            <thead><tr><th>Sensor</th><th>Temperature</th><th>Humidity</th><th>Battery</th><th>Status</th></tr></thead>
+            <thead>
+              <tr>
+                <th>Sensor</th>
+                <th>Temperature</th>
+                <th>Humidity</th>
+                <th>Battery</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+
             <tbody>
-              {sensors.map((d) => (
-                <tr key={d.device_id}>
-                  <td><button className="link" onClick={() => onSelect(d.device_id)}>{d.device_id}</button></td>
-                  <td>{value(d, 'temperature') ?? '–'} °C</td>
-                  <td>{value(d, 'humidity') ?? '–'} %</td>
-                  <td>{value(d, 'battery') ?? '–'} %</td>
-                  <td><span className={`dot w-${d.state.toLowerCase()}`} />{d.state.toLowerCase()}</td>
-                </tr>
-              ))}
+              {sensors.map((d, index) => {
+                const testSensor = index === 0;
+                const status = d.missing
+                  ? 'NO DATA'
+                  : String(d.state || 'UNKNOWN').toUpperCase();
+
+                return (
+                  <tr key={d.device_id}>
+                    <td>
+                      {d.missing ? (
+                        d.device_id
+                      ) : (
+                        <button
+                          className="link"
+                          onClick={() => onSelect(d.device_id)}
+                        >
+                          {d.device_id}
+                        </button>
+                      )}
+
+                      {testSensor && (
+                        <span className="muted small">
+                          {' '}• Test sensor
+                        </span>
+                      )}
+                    </td>
+
+                    <td>
+                      {value(d, 'temperature') ?? '–'} °C
+                    </td>
+
+                    <td>
+                      {value(d, 'humidity') ?? '–'} %
+                    </td>
+
+                    <td>
+                      {value(d, 'battery') ?? '–'} %
+                    </td>
+
+                    <td>
+                      <span
+                        className={`dot w-${status.toLowerCase().replace(' ', '-')}`}
+                      />
+                      {status}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
-          {!sensors.length && <p className="muted pad">No data for this building. Start the simulator to fill it.</p>}
         </div>
       </div>
 
-      <h2>Building {open}: alerts</h2>
-      <Alerts key={open} open={[...by('OPEN'), ...by('UNRESOLVED')]} inProgress={by('IN_PROGRESS')} resolved={by('RESOLVED')}
-        acknowledged={by('ACKNOWLEDGED')} technicians={technicians} onAck={onAck} onAssign={onAssign} />
+      {/* Building alerts */}
+      <h2>Building {open}: Alerts</h2>
+
+      <Alerts
+        key={open}
+        open={[
+          ...by('OPEN'),
+          ...by('UNRESOLVED')
+        ]}
+        inProgress={by('IN_PROGRESS')}
+        resolved={by('RESOLVED')}
+        acknowledged={by('ACKNOWLEDGED')}
+        technicians={technicians}
+        onAck={onAck}
+        onAssign={onAssign}
+      />
+
     </section>
   );
 }
