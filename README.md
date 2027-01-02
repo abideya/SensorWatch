@@ -87,11 +87,6 @@ No managed IoT service is used. Data ingestion is handled through Amazon API Gat
 - Monitoring and error handling.
 - Web-based administration dashboard.
 
-**Out of Scope:**
-
-- Physical IoT hardware.
-- Mobile application.
-- Advanced fleet management.
 
 ---
 
