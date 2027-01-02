@@ -136,13 +136,10 @@ A Python program using Boto3 that generates and sends measurements for 10, 100 o
 
 The person responsible for managing devices, viewing measurements and supervising the entire sensor fleet.
 
-**3. Scheduler (Secondary System Actor – EventBridge)**
+**3. Technician (Human Actor – Technician role)**
 
-Periodically triggers device failure checks and data aggregation tasks.
+The person responsible for managing offline devices.
 
-**4. Analysis Engine (Secondary System Actor – Lambda)**
-
-Analyzes each stored measurement, detects anomalies, generates alerts and updates device states.
 
 ---
 
@@ -176,20 +173,7 @@ The administrator interacts with the monitoring dashboard and can:
   - Number of active devices.
 - Access to the centralized supervision dashboard.
 
-## 4.3 Secondary System Actors
 
-**Analysis Engine**
-
-- Applies detection rules to each new measurement.
-- Generates structured alerts.
-- Updates the corresponding device state.
-
-**Scheduler**
-
-- Every 5 minutes, checks devices that have stopped sending measurements.
-- Marks silent devices as OFFLINE.
-- Every day, calculates aggregated statistics.
-- Exports daily reports to Amazon S3.
 
 ---
 
