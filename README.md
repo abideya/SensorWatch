@@ -185,7 +185,7 @@ The platform must implement the following functional requirements:
 
 | ID | Functional Requirement | Actor |
 |---|---|---|
-| FR1 | Register, view and deactivate a device. | ADMIN |
+| FR1 | Register, view and desactivate a device. | ADMIN |
 | FR2 | Receive JSON measurements and store them. | SIMULATOR |
 | FR3 | Validate measurements and reject invalid data with a precise error message. | System |
 | FR4 | Ignore duplicate measurements from the same device with the same timestamp. | System |
